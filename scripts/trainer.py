@@ -41,12 +41,12 @@ df = pd.read_csv(training_data)
 
 # drop cats with sample size < 5
 min_samples = 5
-category_counts = df["target_label"].value_counts()
+category_counts = df["cat_id"].value_counts()
 valid_categories = category_counts[category_counts >= min_samples].index
-df = df[df["target_label"].isin(valid_categories)]
+df = df[df["cat_id"].isin(valid_categories)]
 
 X = df["product_name"]
-y = df["target_label"]
+y = df["cat_id"]
 
 # train-test split
 X_train, X_test, y_train, y_test = train_test_split(
@@ -68,7 +68,7 @@ param_grid = [
         "clf__alpha": [0.1, 0.5, 1.0],
         "clf__fit_prior": [True, False],
         "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [3, 5],
+        "tfidf__min_df": [1, 3, 5],
     },
     {
         "clf": [
@@ -78,7 +78,7 @@ param_grid = [
         ],
         "clf__estimator__C": [0.1, 1.0, 10.0],
         "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [3, 5],
+        "tfidf__min_df": [1, 3, 5],
     },
 ]
 
@@ -116,6 +116,17 @@ joblib.dump(best_model, model_path)
 
 # %%
 # Top 3 Predictions
+import csv
+
+def load_category_map(csv_path: Path) -> dict:
+    df = pd.read_csv(csv_path, dtype=str)
+    mapping = pd.Series(df["cat_path"].values, index=df["cat_id"]).to_dict()
+    
+    return mapping
+
+csv_path = data_dir / "category_map.csv"
+cat_map = load_category_map(csv_path)
+
 X_new = [
     "Logitech 羅技 G304 無線電競滑鼠 全新未拆",
     "Nike Air Max 運動休閒後背包 黑色",
@@ -134,7 +145,7 @@ for i, item in enumerate(X_new):
     for rank, idx in enumerate(top3_indices[i]):
         category = classes[idx]
         probability = probs[i, idx]
-        print(f"   Top {rank+1}: {category} with confidence: {probability:.1%}")
+        print(f"   Top {rank+1}: {category} {cat_map[str(category)]} with confidence: {probability:.1%}")
     print("-" * 30)
 
 # %%
@@ -142,7 +153,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import f1_score
 
 X_train_full, X_test, y_train_full, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=100
+    X, y, test_size=0.2, random_state=100, stratify=y
 )
 
 fractions = [0.1, 0.3, 0.5, 0.8, 1.0]
@@ -151,7 +162,7 @@ test_scores = []
 for frac in fractions:
     if frac < 1.0:
         X_subset, _, y_subset, _ = train_test_split(
-            X_train_full, y_train_full, train_size=frac, random_state=100
+            X_train_full, y_train_full, train_size=frac, random_state=100, stratify=y_train_full
         )
     else:
         X_subset, y_subset = X_train_full, y_train_full
@@ -192,7 +203,7 @@ plt.plot(
     linewidth=2,
     label="Accuracy"
 )
-plt.title("Learning Curve")
+plt.title("Learning Curves")
 plt.xlabel("Training Data Size")
 plt.ylabel("Test Scores")
 plt.grid(True, linestyle="--", alpha=0.7)
