@@ -1,0 +1,11 @@
+version: '3.8'
+
+services:
+  classifier-api:
+    build: .
+    container_name: ecommerce_classifier_api
+    ports:
+      - '8000:8000'
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Taipei
