@@ -109,23 +109,29 @@ print(f"Accuracy: {accuracy:.4f}\n")
 print("Classification Report:")
 print(classification_report(y_test, y_pred))
 
+
 # %%
 # save model
-model_path = data_dir / "tfidf_product_prediction.joblib"
-joblib.dump(best_model, model_path)
-
-# %%
-# Top 3 Predictions
-import csv
-
 def load_category_map(csv_path: Path) -> dict:
     df = pd.read_csv(csv_path, dtype=str)
     mapping = pd.Series(df["cat_path"].values, index=df["cat_id"]).to_dict()
     
     return mapping
 
-csv_path = data_dir / "category_map.csv"
-cat_map = load_category_map(csv_path)
+cat_path = data_dir / "category_map.csv"
+cat_map = load_category_map(cat_path)
+model_path = data_dir / "tfidf_product_prediction.joblib"
+
+model_pacakge = {
+    "pipeline": best_model,
+    "mapping": cat_map,
+}
+
+joblib.dump(best_model, model_path)
+
+# %%
+# Top 3 Predictions
+import csv
 
 X_new = [
     "Logitech 羅技 G304 無線電競滑鼠 全新未拆",
