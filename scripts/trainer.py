@@ -34,6 +34,7 @@ else:
     BASE_DIR = Path(__file__).resolve().parent.parent
 
 data_dir = BASE_DIR / "data"
+model_dir = BASE_DIR / "models"
 
 # %%
 training_data = data_dir / "training_data.csv"
@@ -120,14 +121,14 @@ def load_category_map(csv_path: Path) -> dict:
 
 cat_path = data_dir / "category_map.csv"
 cat_map = load_category_map(cat_path)
-model_path = data_dir / "tfidf_product_prediction.joblib"
+model_path = model_dir / "tfidf_product_prediction.joblib"
 
-model_pacakge = {
+model_package = {
     "pipeline": best_model,
     "mapping": cat_map,
 }
 
-joblib.dump(best_model, model_path)
+joblib.dump(model_package, model_path)
 
 # %%
 # Top 3 Predictions
@@ -149,9 +150,9 @@ for i, item in enumerate(X_new):
     print(f"Input：【{item}】")
 
     for rank, idx in enumerate(top3_indices[i]):
-        category = classes[idx]
+        category = str(classes[idx])
         probability = probs[i, idx]
-        print(f"   Top {rank+1}: {category} {cat_map[str(category)]} with confidence: {probability:.1%}")
+        print(f"   Top {rank+1}: {category} {cat_map[category]} with confidence: {probability:.1%}")
     print("-" * 30)
 
 # %%
