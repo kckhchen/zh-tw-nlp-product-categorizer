@@ -27,6 +27,7 @@ from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.model_selection import GridSearchCV
+from sklearn.utils.class_weight import compute_sample_weight
 
 if "ipykernel" in sys.modules:
     BASE_DIR = Path.cwd().parent
@@ -55,51 +56,70 @@ X_train, X_test, y_train, y_test = train_test_split(
 )
 
 # %%
-# pipeline
-pipeline = Pipeline(
+sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
+
+# MNB pipeline with sample_weight for fairness
+mnb_pipeline = Pipeline(
     [
         ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
         ("clf", MultinomialNB()),
     ]
 )
-
-param_grid = [
-    {
-        "clf": [MultinomialNB()],
-        "clf__alpha": [0.1, 0.5, 1.0],
-        "clf__fit_prior": [True, False],
-        "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [1, 3, 5],
-    },
-    {
-        "clf": [
-            CalibratedClassifierCV(
-                estimator=LinearSVC(class_weight="balanced", random_state=100)
-            )
-        ],
-        "clf__estimator__C": [0.1, 1.0, 10.0],
-        "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [1, 3, 5],
-    },
-]
-
-# train with grid search
-grid_search = GridSearchCV(
-    estimator=pipeline,
-    param_grid=param_grid,
+mnb_param_grid = {
+    "clf__alpha": [0.1, 0.5, 1.0],
+    "clf__fit_prior": [True, False],
+    "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
+    "tfidf__min_df": [1, 3, 5],
+}
+mnb_grid = GridSearchCV(
+    estimator=mnb_pipeline,
+    param_grid=mnb_param_grid,
     cv=5,
     n_jobs=-1,
     scoring="f1_macro",
     verbose=2,
 )
+mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
 
-grid_search.fit(X_train, y_train)
+# SVC pipeline + grid search
+svc_pipeline = Pipeline(
+    [
+        ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
+        (
+            "clf",
+            CalibratedClassifierCV(
+                estimator=LinearSVC(class_weight="balanced", random_state=100)
+            ),
+        ),
+    ]
+)
+svc_param_grid = {
+    "clf__estimator__C": [0.1, 1.0, 10.0],
+    "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
+    "tfidf__min_df": [1, 3, 5],
+}
+svc_grid = GridSearchCV(
+    estimator=svc_pipeline,
+    param_grid=svc_param_grid,
+    cv=5,
+    n_jobs=-1,
+    scoring="f1_macro",
+    verbose=2,
+)
+svc_grid.fit(X_train, y_train)
 
-# best model
-print("Best Params:", grid_search.best_params_)
-print("Best F1 Score:", grid_search.best_score_)
+# compare and pick winner
+print("MNB Best Params:", mnb_grid.best_params_)
+print("MNB Best F1 Score:", mnb_grid.best_score_)
+print("SVC Best Params:", svc_grid.best_params_)
+print("SVC Best F1 Score:", svc_grid.best_score_)
 
-best_model = grid_search.best_estimator_
+if svc_grid.best_score_ >= mnb_grid.best_score_:
+    best_model = svc_grid.best_estimator_
+    print(f"Best Model: SVC ({svc_grid.best_score_:.4f})")
+else:
+    best_model = mnb_grid.best_estimator_
+    print(f"Best Model: MNB ({mnb_grid.best_score_:.4f})")
 
 # %%
 y_pred = best_model.predict(X_test)
