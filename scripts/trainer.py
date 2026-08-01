@@ -41,9 +41,9 @@ df = pd.read_csv(training_data)
 
 # drop cats with sample size < 5
 min_samples = 5
-category_counts = df['target_label'].value_counts()
+category_counts = df["target_label"].value_counts()
 valid_categories = category_counts[category_counts >= min_samples].index
-df = df[df['target_label'].isin(valid_categories)]
+df = df[df["target_label"].isin(valid_categories)]
 
 X = df["product_name"]
 y = df["target_label"]
@@ -53,11 +53,14 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=100, stratify=y
 )
 
+# %%
 # pipeline
-pipeline = Pipeline([
-    ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
-    ("clf", MultinomialNB())
-])
+pipeline = Pipeline(
+    [
+        ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
+        ("clf", MultinomialNB()),
+    ]
+)
 
 param_grid = [
     {
@@ -65,14 +68,18 @@ param_grid = [
         "clf__alpha": [0.1, 0.5, 1.0],
         "clf__fit_prior": [True, False],
         "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [3, 5]
+        "tfidf__min_df": [3, 5],
     },
     {
-        "clf": [CalibratedClassifierCV(estimator=LinearSVC(class_weight="balanced", random_state=42))],
+        "clf": [
+            CalibratedClassifierCV(
+                estimator=LinearSVC(class_weight="balanced", random_state=100)
+            )
+        ],
         "clf__estimator__C": [0.1, 1.0, 10.0],
         "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-        "tfidf__min_df": [3, 5]
-    }
+        "tfidf__min_df": [3, 5],
+    },
 ]
 
 # train with grid search
@@ -82,7 +89,7 @@ grid_search = GridSearchCV(
     cv=5,
     n_jobs=-1,
     scoring="f1_macro",
-    verbose=2
+    verbose=2,
 )
 
 grid_search.fit(X_train, y_train)
@@ -112,7 +119,7 @@ joblib.dump(best_model, model_path)
 X_new = [
     "Logitech 羅技 G304 無線電競滑鼠 全新未拆",
     "Nike Air Max 運動休閒後背包 黑色",
-    "Switch 薩爾達傳說 曠野之息 二手"
+    "Switch 薩爾達傳說 曠野之息 二手",
 ]
 
 probs = best_model.predict_proba(X_new)
@@ -123,9 +130,71 @@ top3_indices = np.argsort(probs, axis=1)[:, -3:][:, ::-1]
 
 for i, item in enumerate(X_new):
     print(f"Input：【{item}】")
-    
+
     for rank, idx in enumerate(top3_indices[i]):
         category = classes[idx]
         probability = probs[i, idx]
         print(f"   Top {rank+1}: {category} with confidence: {probability:.1%}")
     print("-" * 30)
+
+# %%
+import matplotlib.pyplot as plt
+from sklearn.metrics import f1_score
+
+X_train_full, X_test, y_train_full, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=100
+)
+
+fractions = [0.1, 0.3, 0.5, 0.8, 1.0]
+test_scores = []
+
+for frac in fractions:
+    if frac < 1.0:
+        X_subset, _, y_subset, _ = train_test_split(
+            X_train_full, y_train_full, train_size=frac, random_state=100
+        )
+    else:
+        X_subset, y_subset = X_train_full, y_train_full
+
+    best_model.fit(X_subset, y_subset)
+
+    y_pred = best_model.predict(X_test)
+    f1_macro = f1_score(y_test, y_pred, average="macro")
+    f1_weighted = f1_score(y_test, y_pred, average="weighted")
+    acc = accuracy_score(y_test, y_pred)
+    test_scores.append([f1_macro, f1_weighted, acc])
+
+# %%
+# plot
+f1_macro, f1_weighted, acc = zip(*test_scores)
+plt.figure(figsize=(8, 5))
+plt.plot(
+    [int(len(X_train_full) * f) for f in fractions],
+    f1_macro,
+    "o-",
+    color="b",
+    linewidth=2,
+    label="F1 Macro"
+)
+plt.plot(
+    [int(len(X_train_full) * f) for f in fractions],
+    f1_weighted,
+    "o-",
+    color="g",
+    linewidth=2,
+    label="F1 Weighted"
+)
+plt.plot(
+    [int(len(X_train_full) * f) for f in fractions],
+    acc,
+    "o-",
+    color="r",
+    linewidth=2,
+    label="Accuracy"
+)
+plt.title("Learning Curve")
+plt.xlabel("Training Data Size")
+plt.ylabel("Test Scores")
+plt.grid(True, linestyle="--", alpha=0.7)
+plt.legend()
+plt.show()
