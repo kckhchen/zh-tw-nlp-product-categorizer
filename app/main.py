@@ -11,7 +11,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 model_dir = BASE_DIR / "models"
 model_path = model_dir / "tfidf_product_prediction.joblib"
 
-model = joblib.load(model_path)
+model_package = joblib.load(model_path)
+model = model_package["pipeline"]
+mapping = model_package["mapping"]
+
 classes = model.classes_
 
 
@@ -26,8 +29,13 @@ def predict_category(request: ProductRequest):
     top3_indices = np.argsort(probs)[-3:][::-1]
     results = []
     for idx in top3_indices:
+        cat_id = str(classes[idx])
         results.append(
-            {"category": str(classes[idx]), "probability": round(float(probs[idx]), 2)}
+            {
+                "id": cat_id,
+                "category": mapping[cat_id],
+                "probability": round(float(probs[idx]), 2),
+            }
         )
 
     return {"product_name": request.product_name, "predictions": results}
