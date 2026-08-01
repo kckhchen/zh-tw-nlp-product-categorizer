@@ -108,6 +108,7 @@ svc_grid = GridSearchCV(
 )
 svc_grid.fit(X_train, y_train)
 
+# %%
 # compare and pick winner
 print("MNB Best Params:", mnb_grid.best_params_)
 print("MNB Best F1 Score:", mnb_grid.best_score_)
@@ -120,15 +121,6 @@ if svc_grid.best_score_ >= mnb_grid.best_score_:
 else:
     best_model = mnb_grid.best_estimator_
     print(f"Best Model: MNB ({mnb_grid.best_score_:.4f})")
-
-# %%
-y_pred = best_model.predict(X_test)
-accuracy = accuracy_score(y_test, y_pred)
-
-# eval
-print(f"Accuracy: {accuracy:.4f}\n")
-print("Classification Report:")
-print(classification_report(y_test, y_pred))
 
 
 # %%
@@ -149,6 +141,15 @@ model_package = {
 }
 
 joblib.dump(model_package, model_path)
+
+# %%
+y_pred = best_model.predict(X_test)
+accuracy = accuracy_score(y_test, y_pred)
+
+# eval
+print(f"Accuracy: {accuracy:.4f}\n")
+print("Classification Report:")
+print(classification_report(y_test, y_pred, target_names=list(cat_map.values())))
 
 # %%
 # Top 3 Predictions
