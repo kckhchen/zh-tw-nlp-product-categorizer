@@ -2,6 +2,7 @@ scripts/*
 !scripts/trainer.py
 
 models/*.joblib
+!models/example_categorizer.joblib
 
 data/*.json
 data/*.csv
