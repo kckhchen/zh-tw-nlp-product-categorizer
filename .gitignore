@@ -5,3 +5,4 @@ models/*.joblib
 
 data/*.json
 data/*.csv
+!data/sample_training_data.csv
