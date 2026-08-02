@@ -7,4 +7,5 @@ services:
     volumes:
       - ./models:/code/models
     env_file:
-      - .env
+      - path: .env
+        required: false
