@@ -20,8 +20,9 @@ import pandas as pd
 import sys
 from pathlib import Path
 from datetime import datetime, timezone
+import matplotlib.pyplot as plt
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
@@ -177,8 +178,6 @@ print(classification_report(
 
 # %%
 # Top 3 Predictions
-import csv
-
 X_new = [
     "Logitech 羅技 G304 無線電競滑鼠 全新未拆",
     "Nike Air Max 運動休閒後背包 黑色",
@@ -201,9 +200,6 @@ for i, item in enumerate(X_new):
     print("-" * 30)
 
 # %%
-import matplotlib.pyplot as plt
-from sklearn.metrics import f1_score
-
 X_train_full, X_test, y_train_full, y_test = train_test_split(
     X, y, test_size=0.2, random_state=100, stratify=y
 )
