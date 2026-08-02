@@ -1,0 +1,7 @@
+scripts/*
+!scripts/trainer.py
+
+models/*.joblib
+
+data/*.json
+data/*.csv
