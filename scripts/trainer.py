@@ -8,7 +8,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: .venv (3.10.14.final.0)
+#     display_name: .venv (3.10.14)
 #     language: python
 #     name: python3
 # ---
@@ -149,7 +149,13 @@ accuracy = accuracy_score(y_test, y_pred)
 # eval
 print(f"Accuracy: {accuracy:.4f}\n")
 print("Classification Report:")
-print(classification_report(y_test, y_pred, target_names=list(cat_map.values())))
+labels = sorted(y_test.unique())
+print(classification_report(
+    y_test, y_pred,
+    labels=labels,
+    target_names=[cat_map[str(l)] for l in labels],
+    zero_division=0,
+))
 
 # %%
 # Top 3 Predictions
