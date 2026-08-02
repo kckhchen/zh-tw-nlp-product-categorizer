@@ -1,28 +1,9 @@
-# ---
-# jupyter:
-#   jupytext:
-#     formats: ipynb,py:percent
-#     text_representation:
-#       extension: .py
-#       format_name: percent
-#       format_version: '1.3'
-#       jupytext_version: 1.19.5
-#   kernelspec:
-#     display_name: .venv (3.10.14.final.0)
-#     language: python
-#     name: python3
-# ---
-
-# %%
 import joblib
-import numpy as np
 import pandas as pd
-import sys
-from pathlib import Path
+import argparse
 from datetime import datetime, timezone
-import matplotlib.pyplot as plt
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.metrics import accuracy_score, classification_report
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
@@ -31,229 +12,244 @@ from sklearn.naive_bayes import MultinomialNB
 from sklearn.model_selection import GridSearchCV
 from sklearn.utils.class_weight import compute_sample_weight
 
-if "ipykernel" in sys.modules:
-    BASE_DIR = Path.cwd().parent
-else:
-    BASE_DIR = Path(__file__).resolve().parent.parent
 
-data_dir = BASE_DIR / "data"
-model_dir = BASE_DIR / "models"
-
-# %%
-training_data = data_dir / "training_data.csv"
-df = pd.read_csv(training_data)
-
-# drop cats with sample size < 5
-min_samples = 5
-category_counts = df["cat_id"].value_counts()
-valid_categories = category_counts[category_counts >= min_samples].index
-df = df[df["cat_id"].isin(valid_categories)]
-
-X = df["product_name"]
-y = df["cat_id"]
-
-# train-test split
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=100, stratify=y
-)
-
-# %%
-sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
-
-tfidf = FeatureUnion([
-    ("char", TfidfVectorizer(analyzer="char_wb", sublinear_tf=True)),
-    ("word", TfidfVectorizer(analyzer="word", token_pattern=r"[A-Za-z0-9]+", ngram_range=(1, 2), sublinear_tf=True)),
-])
-
-# MNB pipeline with sample_weight for fairness
-mnb_pipeline = Pipeline(
-    [
-        ("tfidf", tfidf),
-        ("clf", MultinomialNB()),
-    ]
-)
-mnb_param_grid = {
-    "clf__alpha": [0.1, 0.5, 1.0],
-    "clf__fit_prior": [True, False],
-    "tfidf__char__ngram_range": [(1, 3), (2, 4)],
-    "tfidf__char__min_df": [1, 3],
-}
-mnb_grid = GridSearchCV(
-    estimator=mnb_pipeline,
-    param_grid=mnb_param_grid,
-    cv=5,
-    n_jobs=1,
-    scoring="f1_macro",
-    verbose=2,
-)
-mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
-
-# SVC pipeline + grid search
-svc_pipeline = Pipeline(
-    [
-        ("tfidf", tfidf),
-        ( "clf", LinearSVC(class_weight="balanced", random_state=100)),
-    ]
-)
-svc_param_grid = {
-    "clf__C": [0.1, 1.0, 10.0],
-    "tfidf__char__ngram_range": [(1, 3), (2, 4)],
-    "tfidf__char__min_df": [1, 3],
-}
-svc_grid = GridSearchCV(
-    estimator=svc_pipeline,
-    param_grid=svc_param_grid,
-    cv=5,
-    n_jobs=2,
-    scoring="f1_macro",
-    verbose=2,
-)
-svc_grid.fit(X_train, y_train)
-
-# %%
-# compare and pick winner
-print("MNB Best Params:", mnb_grid.best_params_)
-print("MNB Best F1 Score:", mnb_grid.best_score_)
-print("SVC Best Params:", svc_grid.best_params_)
-print("SVC Best F1 Score:", svc_grid.best_score_)
-
-if svc_grid.best_score_ >= mnb_grid.best_score_:
-
-    # if svc is the better model, calibrated so that it outputs probs
-    best_svc = svc_grid.best_estimator_
-    calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=5)
-    calibrated_svc.fit(X_train, y_train)
-
-    best_model = calibrated_svc
-    best_score = svc_grid.best_score_
-    best_params = svc_grid.best_params_
-    print(f"Best Model: SVC ({best_score:.4f})")
-else:
-    best_model = mnb_grid.best_estimator_
-    best_score = mnb_grid.best_score_
-    best_params = mnb_grid.best_params_
-    print(f"Best Model: MNB ({best_score:.4f})")
+def _load_training_data(path):
+    try:
+        df = pd.read_csv(path)
+        return df
+    except FileNotFoundError as e:
+        print(f"Traininig data not found: {path}")
+        raise
+    except Exception as e:
+        print(f"Unexpected Error: {e}")
+        raise
 
 
-# %%
-# save model
-def load_category_map(csv_path: Path) -> dict:
-    df = pd.read_csv(csv_path, dtype=str)
-    mapping = pd.Series(df["cat_path"].values, index=df["cat_id"]).to_dict()
-    
-    return mapping
+def _train_mnb_grid(X_train, y_train, vectorizer):
 
-cat_path = data_dir / "category_map.csv"
-cat_map = load_category_map(cat_path)
-model_path = model_dir / "tfidf_product_prediction.joblib"
+    sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 
-model_package = {
-    "pipeline": best_model,
-    "mapping": cat_map,
-    "meta": {
-        "version": "0.1.0",
-        "trained_at": datetime.now(timezone.utc).isoformat(),
-        "n_train": len(X_train),
-        "best_params": best_params,
-        "cv_f1_macro": best_score,
-    },
-}
+    mnb_pipeline = Pipeline(
+        [
+            ("tfidf", vectorizer),
+            ("clf", MultinomialNB()),
+        ]
+    )
+    mnb_param_grid = {
+        "clf__alpha": [0.1, 0.5, 1.0],
+        "clf__fit_prior": [True, False],
+        "tfidf__char__ngram_range": [(1, 3), (2, 4)],
+        "tfidf__char__min_df": [1, 3],
+    }
+    mnb_grid = GridSearchCV(
+        estimator=mnb_pipeline,
+        param_grid=mnb_param_grid,
+        cv=5,
+        n_jobs=-1,
+        scoring="f1_macro",
+    )
+    mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
 
-joblib.dump(model_package, model_path)
+    return mnb_grid
 
-# %%
-y_pred = best_model.predict(X_test)
-accuracy = accuracy_score(y_test, y_pred)
 
-# eval
-print(f"Accuracy: {accuracy:.4f}\n")
-print("Classification Report:")
-labels = sorted(y_test.unique())
-print(classification_report(
-    y_test, y_pred,
-    labels=labels,
-    target_names=[cat_map[str(l)] for l in labels],
-    zero_division=0,
-))
+def _train_svc_grid(X_train, y_train, vectorizer, random_state):
+    svc_pipeline = Pipeline(
+        [
+            ("tfidf", vectorizer),
+            ("clf", LinearSVC(class_weight="balanced", random_state=random_state)),
+        ]
+    )
+    svc_param_grid = {
+        "clf__C": [0.1, 1.0, 10.0],
+        "tfidf__char__ngram_range": [(1, 3), (2, 4)],
+        "tfidf__char__min_df": [1, 3],
+    }
+    svc_grid = GridSearchCV(
+        estimator=svc_pipeline,
+        param_grid=svc_param_grid,
+        cv=5,
+        n_jobs=-1,
+        scoring="f1_macro",
+    )
+    svc_grid.fit(X_train, y_train)
 
-# %%
-# Top 3 Predictions
-X_new = [
-    "Logitech 羅技 G304 無線電競滑鼠 全新未拆",
-    "Nike Air Max 運動休閒後背包 黑色",
-    "Switch 薩爾達傳說 曠野之息 二手",
-]
+    return svc_grid
 
-probs = best_model.predict_proba(X_new)
 
-classes = best_model.classes_
+def _decide_best_model(mnb_grid, svc_grid, X_train, y_train):
+    print("MNB Best Params:", mnb_grid.best_params_)
+    print("MNB Best F1 Score:", mnb_grid.best_score_)
+    print("SVC Best Params:", svc_grid.best_params_)
+    print("SVC Best F1 Score:", svc_grid.best_score_)
 
-top3_indices = np.argsort(probs, axis=1)[:, -3:][:, ::-1]
+    if svc_grid.best_score_ >= mnb_grid.best_score_:
+        # if svc is the better model, calibrated so that it outputs probs
+        best_svc = svc_grid.best_estimator_
+        calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=5)
+        calibrated_svc.fit(X_train, y_train)
 
-for i, item in enumerate(X_new):
-    print(f"Input：【{item}】")
-
-    for rank, idx in enumerate(top3_indices[i]):
-        category = str(classes[idx])
-        probability = probs[i, idx]
-        print(f"   Top {rank+1}: {category} {cat_map[category]} with confidence: {probability:.1%}")
-    print("-" * 30)
-
-# %%
-X_train_full, X_test, y_train_full, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=100, stratify=y
-)
-
-fractions = [0.1, 0.3, 0.5, 0.8, 1.0]
-test_scores = []
-
-for frac in fractions:
-    if frac < 1.0:
-        X_subset, _, y_subset, _ = train_test_split(
-            X_train_full, y_train_full, train_size=frac, random_state=100, stratify=y_train_full
-        )
+        best_model = calibrated_svc
+        best_score = svc_grid.best_score_
+        best_params = svc_grid.best_params_
+        print(f"Best Model: SVC ({best_score:.4f})")
     else:
-        X_subset, y_subset = X_train_full, y_train_full
+        best_model = mnb_grid.best_estimator_
+        best_score = mnb_grid.best_score_
+        best_params = mnb_grid.best_params_
+        print(f"Best Model: MNB ({best_score:.4f})")
 
-    best_model.fit(X_subset, y_subset)
+    return best_model, best_params, best_score
 
-    y_pred = best_model.predict(X_test)
-    f1_macro = f1_score(y_test, y_pred, average="macro")
-    f1_weighted = f1_score(y_test, y_pred, average="weighted")
-    acc = accuracy_score(y_test, y_pred)
-    test_scores.append([f1_macro, f1_weighted, acc])
 
-# %%
-# plot
-f1_macro, f1_weighted, acc = zip(*test_scores)
-plt.figure(figsize=(8, 5))
-plt.plot(
-    [int(len(X_train_full) * f) for f in fractions],
-    f1_macro,
-    "o-",
-    color="b",
-    linewidth=2,
-    label="F1 Macro"
-)
-plt.plot(
-    [int(len(X_train_full) * f) for f in fractions],
-    f1_weighted,
-    "o-",
-    color="g",
-    linewidth=2,
-    label="F1 Weighted"
-)
-plt.plot(
-    [int(len(X_train_full) * f) for f in fractions],
-    acc,
-    "o-",
-    color="r",
-    linewidth=2,
-    label="Accuracy"
-)
-plt.title("Learning Curves")
-plt.xlabel("Training Data Size")
-plt.ylabel("Test Scores")
-plt.grid(True, linestyle="--", alpha=0.7)
-plt.legend()
-plt.show()
+def _save_model(
+    model,
+    destination,
+    train_size,
+    best_params,
+    best_score,
+    version,
+    mapping=None,
+):
+
+    model_package = {
+        "pipeline": model,
+        "meta": {
+            "version": version,
+            "trained_at": datetime.now(timezone.utc).isoformat(),
+            "n_train": train_size,
+            "best_params": best_params,
+            "cv_f1_macro": best_score,
+        },
+    }
+
+    if mapping:
+
+        def load_category_map(path):
+            df = pd.read_csv(path, dtype=str)
+            mapping = dict(zip(df.iloc[:, 0], df.iloc[:, 1]))
+            return mapping
+
+        model_package["mapping"] = load_category_map(mapping)
+
+    joblib.dump(model_package, destination)
+    print(f"Model saved to {destination}.")
+
+
+def _print_classification_report(model, X_test, y_test):
+
+    y_pred = model.predict(X_test)
+    accuracy = accuracy_score(y_test, y_pred)
+    print(f"Accuracy: {accuracy:.4f}\n")
+    print("Classification Report:")
+    labels = sorted(y_test.unique())
+    print(
+        classification_report(
+            y_test,
+            y_pred,
+            labels=labels,
+            zero_division=0,
+        )
+    )
+
+
+def train_model(args):
+
+    df = _load_training_data(args.data)
+
+    feature = args.X
+    label = args.y
+    random_state = args.random_state
+    test_size = args.test_size
+    mapping = args.map
+    destination = args.output
+
+    # drop cats with sample size < 5
+    min_samples = 5
+    category_counts = df[label].value_counts()
+    valid_categories = category_counts[category_counts >= min_samples].index
+    df = df[df[label].isin(valid_categories)]
+
+    X = df[feature]
+    y = df[label]
+
+    # train-test split
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=test_size, random_state=random_state, stratify=y
+    )
+
+    tfidf = FeatureUnion(
+        [
+            ("char", TfidfVectorizer(analyzer="char_wb", sublinear_tf=True)),
+            (
+                "word",
+                TfidfVectorizer(
+                    analyzer="word",
+                    token_pattern=r"[A-Za-z0-9]+",
+                    ngram_range=(1, 2),
+                    sublinear_tf=True,
+                ),
+            ),
+        ]
+    )
+
+    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf)
+    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state)
+
+    best_model, best_params, best_score = _decide_best_model(
+        mnb_grid, svc_grid, X_train, y_train
+    )
+
+    _save_model(
+        best_model,
+        destination,
+        len(X_train),
+        best_params,
+        best_score,
+        version=args.version,
+        mapping=mapping,
+    )
+
+    _print_classification_report(best_model, X_test, y_test)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="E-commerce NLP Categorizer Trainer")
+
+    parser.add_argument(
+        "--data",
+        type=str,
+        default="data/example_training_data.csv",
+        help="Path to training data (csv)",
+    )
+
+    parser.add_argument(
+        "--X", type=str, default="product_name", help="Feature column for training"
+    )
+
+    parser.add_argument(
+        "--y", type=str, default="cat_id", help="Label column for training"
+    )
+
+    parser.add_argument(
+        "--map", type=str, required=False, help="Path to mapping csv (optional)"
+    )
+
+    parser.add_argument(
+        "--output",
+        type=str,
+        default="models/example_categorizer.joblib",
+        help="Path to store the trained model",
+    )
+
+    parser.add_argument("--random_state", type=int, default=100, help="Random state")
+
+    parser.add_argument("--test_size", type=float, default=0.2, help="Test size")
+
+    parser.add_argument(
+        "-v", "--version", type=str, default="unknown", help="Set version name"
+    )
+
+    args = parser.parse_args()
+
+    train_model(args)
