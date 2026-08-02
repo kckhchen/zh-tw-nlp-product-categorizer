@@ -36,6 +36,20 @@ class PredictResponse(BaseModel):
     model_version: str
 
 
+class BatchResultItem(BaseModel):
+    product_name: str
+    predictions: List[PredictionItem]
+
+
+class BatchRequest(BaseModel):
+    product_names: List[str]
+
+
+class BatchPredictResponse(BaseModel):
+    results: List[BatchResultItem]
+    model_version: str
+
+
 @app.post("/api/v1/predict", response_model=PredictResponse)
 def predict_category(request: ProductRequest):
     X_new = [request.product_name]
@@ -48,7 +62,7 @@ def predict_category(request: ProductRequest):
         results.append(
             {
                 "id": cat_id,
-                "category": cat_map[cat_id],
+                "category": cat_map.get(cat_id, "UNKNOWN"),
                 "probability": round(float(probs[idx]), 2),
             }
         )
@@ -58,3 +72,26 @@ def predict_category(request: ProductRequest):
         "predictions": results,
         "model_version": model_meta["version"],
     }
+
+
+@app.post("/api/v1/predict/batch", response_model=BatchPredictResponse)
+def predict_batch(req: BatchRequest):
+    probs = pipeline.predict_proba(req.product_names)
+    top3_indices = np.argsort(probs, axis=1)[:, -3:][:, ::-1]
+
+    batch_results = []
+    for i, name in enumerate(req.product_names):
+        item_predictions = []
+        for j in top3_indices[i]:
+            cat_id = str(classes[j])
+            item_predictions.append(
+                {
+                    "id": cat_id,
+                    "category": cat_map.get(cat_id, "UNKNOWN"),
+                    "probability": round(float(probs[i, j]), 2),
+                }
+            )
+
+        batch_results.append({"product_name": name, "predictions": item_predictions})
+
+    return {"results": batch_results, "model_version": model_meta["version"]}
