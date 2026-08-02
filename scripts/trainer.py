@@ -145,6 +145,13 @@ model_path = model_dir / "tfidf_product_prediction.joblib"
 model_package = {
     "pipeline": best_model,
     "mapping": cat_map,
+    "meta": {
+        "version": "0.1.0",
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "n_train": len(X_train),
+        "best_params": best_grid.best_params_,
+        "cv_f1_macro": best_grid.best_score_,
+    },
 }
 
 joblib.dump(model_package, model_path)
