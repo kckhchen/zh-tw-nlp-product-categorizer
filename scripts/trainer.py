@@ -22,7 +22,7 @@ from pathlib import Path
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report
 from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
@@ -58,18 +58,23 @@ X_train, X_test, y_train, y_test = train_test_split(
 # %%
 sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 
+tfidf = FeatureUnion([
+    ("char", TfidfVectorizer(analyzer="char_wb", sublinear_tf=True)),
+    ("word", TfidfVectorizer(analyzer="word", token_pattern=r"[A-Za-z0-9]+", ngram_range=(1, 2), sublinear_tf=True)),
+])
+
 # MNB pipeline with sample_weight for fairness
 mnb_pipeline = Pipeline(
     [
-        ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
+        ("tfidf", tfidf),
         ("clf", MultinomialNB()),
     ]
 )
 mnb_param_grid = {
     "clf__alpha": [0.1, 0.5, 1.0],
     "clf__fit_prior": [True, False],
-    "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-    "tfidf__min_df": [1, 3, 5],
+    "features__char_features__ngram_range": [(1, 3), (2, 4)],
+    "features__char_features__min_df": [1, 3],
 }
 mnb_grid = GridSearchCV(
     estimator=mnb_pipeline,
@@ -84,14 +89,14 @@ mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
 # SVC pipeline + grid search
 svc_pipeline = Pipeline(
     [
-        ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
+        ("tfidf", tfidf),
         ( "clf", LinearSVC(class_weight="balanced", random_state=100)),
     ]
 )
 svc_param_grid = {
     "clf__C": [0.1, 1.0, 10.0],
-    "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
-    "tfidf__min_df": [1, 3, 5],
+    "features__char_features__ngram_range": [(1, 3), (2, 4)],
+    "features__char_features__min_df": [1, 3],
 }
 svc_grid = GridSearchCV(
     estimator=svc_pipeline,
