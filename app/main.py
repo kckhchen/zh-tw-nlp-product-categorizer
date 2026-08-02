@@ -3,8 +3,8 @@ import joblib
 import numpy as np
 from pathlib import Path
 from fastapi import FastAPI
-from pydantic import BaseModel, Field
-from typing import List
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated, List
 
 app = FastAPI(title="Product Classification API")
 
@@ -35,9 +35,13 @@ model_meta = model_package["meta"]
 
 classes = pipeline.classes_
 
+ProductName = Annotated[
+    str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)
+]
+
 
 class ProductRequest(BaseModel):
-    product_name: str = Field(..., min_length=1, max_length=200)
+    product_name: str = ProductName
 
 
 class PredictionItem(BaseModel):
@@ -58,7 +62,7 @@ class BatchResultItem(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    product_names: List[str]
+    product_names: Annotated[List[ProductName], Field(min_length=1, max_length=100)]
 
 
 class BatchPredictResponse(BaseModel):
@@ -66,7 +70,7 @@ class BatchPredictResponse(BaseModel):
     model_version: str
 
 
-@app.get("/model/info", tags=["System"])
+@app.get("/api/v1/model/info", tags=["System"])
 def get_model_info():
     return {"status": "active", "model_metadata": model_meta}
 
@@ -84,7 +88,7 @@ def predict_category(request: ProductRequest):
             {
                 "id": cat_id,
                 "category": cat_map.get(cat_id, "UNKNOWN"),
-                "probability": round(float(probs[idx]), 2),
+                "probability": float(probs[idx]),
             }
         )
 
