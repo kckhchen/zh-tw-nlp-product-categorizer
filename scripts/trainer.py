@@ -1,6 +1,7 @@
 import joblib
 import pandas as pd
 import argparse
+import math
 from datetime import datetime, timezone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report
@@ -25,7 +26,7 @@ def _load_training_data(path):
         raise
 
 
-def _train_mnb_grid(X_train, y_train, vectorizer):
+def _train_mnb_grid(X_train, y_train, vectorizer, cv):
 
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 
@@ -45,7 +46,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer):
     mnb_grid = GridSearchCV(
         estimator=mnb_pipeline,
         param_grid=mnb_param_grid,
-        cv=5,
+        cv=cv,
         n_jobs=-1,
         scoring="f1_macro",
     )
@@ -54,7 +55,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer):
     return mnb_grid
 
 
-def _train_svc_grid(X_train, y_train, vectorizer, random_state):
+def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv):
     svc_pipeline = Pipeline(
         [
             ("tfidf", vectorizer),
@@ -70,7 +71,7 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state):
     svc_grid = GridSearchCV(
         estimator=svc_pipeline,
         param_grid=svc_param_grid,
-        cv=5,
+        cv=cv,
         n_jobs=-1,
         scoring="f1_macro",
     )
@@ -79,7 +80,7 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state):
     return svc_grid
 
 
-def _decide_best_model(mnb_grid, svc_grid, X, y):
+def _decide_best_model(mnb_grid, svc_grid, X, y, cv):
     print("MNB Best Params:", mnb_grid.best_params_)
     print("MNB Best F1 Score:", mnb_grid.best_score_)
     print("SVC Best Params:", svc_grid.best_params_)
@@ -88,7 +89,7 @@ def _decide_best_model(mnb_grid, svc_grid, X, y):
     if svc_grid.best_score_ >= mnb_grid.best_score_:
         # if svc is the better model, calibrated so that it outputs probs
         best_svc = svc_grid.best_estimator_
-        calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=5)
+        calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=cv)
         calibrated_svc.fit(X, y)
 
         best_model = calibrated_svc
@@ -167,7 +168,7 @@ def train_model(args):
     destination = args.output
 
     # drop cats with sample size < 5
-    min_samples = 5
+    min_samples = max(args.min_samples, math.ceil(args.cv / (1 - test_size)))
     category_counts = df[label].value_counts()
     valid_categories = category_counts[category_counts >= min_samples].index
     df = df[df[label].isin(valid_categories)]
@@ -195,10 +196,13 @@ def train_model(args):
         ]
     )
 
-    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf)
-    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state)
+    cv = args.cv
+    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
+    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
-    best_model, best_params, best_score = _decide_best_model(mnb_grid, svc_grid, X, y)
+    best_model, best_params, best_score = _decide_best_model(
+        mnb_grid, svc_grid, X, y, cv
+    )
 
     _save_model(
         best_model,
@@ -249,6 +253,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "-v", "--version", type=str, default="unknown", help="Set version name"
     )
+
+    parser.add_argument("--cv", type=int, default=5, help="K-Fold for CV")
+
+    parser.add_argument("--min_sample", type=int, default=5, help="Category threshold")
 
     args = parser.parse_args()
 
