@@ -30,11 +30,11 @@ def pytest_configure(config):
 @pytest.fixture
 def golden_data(request):
     DEFAULT_GOLDEN = [
-        ("Logitech 羅技 G304 無線電競滑鼠", "1012"),
+        ("Logitech 羅技 G304 無線電競滑鼠", "1814"),
         ("Nike Air Force 1 全白 休閒鞋 男", "1214"),
-        ("Apple iPhone 15 Pro Max 256G", "1110"),
-        ("花王 蕾妮亞 零觸感特薄 衛生棉", "1310"),
-        ("Nintendo Switch 薩爾達傳說 王國之淚", "1411"),
+        ("Apple iPhone 15 Pro Max 256G", "1113"),
+        ("潘海利根香水", "1717"),
+        ("Nintendo Switch 二代", "1410"),
     ]
 
     file_path = request.config.getoption("--test")
