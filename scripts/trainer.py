@@ -40,6 +40,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer):
         "clf__fit_prior": [True, False],
         "tfidf__char__ngram_range": [(1, 3), (2, 4)],
         "tfidf__char__min_df": [1, 3],
+        "tfidf__char__analyzer": ["char", "char_wb"],
     }
     mnb_grid = GridSearchCV(
         estimator=mnb_pipeline,
@@ -64,6 +65,7 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state):
         "clf__C": [0.1, 1.0, 10.0],
         "tfidf__char__ngram_range": [(1, 3), (2, 4)],
         "tfidf__char__min_df": [1, 3],
+        "tfidf__char__analyzer": ["char", "char_wb"],
     }
     svc_grid = GridSearchCV(
         estimator=svc_pipeline,
@@ -180,7 +182,7 @@ def train_model(args):
 
     tfidf = FeatureUnion(
         [
-            ("char", TfidfVectorizer(analyzer="char_wb", sublinear_tf=True)),
+            ("char", TfidfVectorizer(sublinear_tf=True)),
             (
                 "word",
                 TfidfVectorizer(
