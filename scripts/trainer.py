@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import sys
 from pathlib import Path
+from datetime import datetime, timezone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report
 from sklearn.model_selection import train_test_split
@@ -123,11 +124,14 @@ if svc_grid.best_score_ >= mnb_grid.best_score_:
     calibrated_svc.fit(X_train, y_train)
 
     best_model = calibrated_svc
-    print(f"Best Model: SVC ({svc_grid.best_score_:.4f})")
-
+    best_score = svc_grid.best_score_
+    best_params = svc_grid.best_params_
+    print(f"Best Model: SVC ({best_score:.4f})")
 else:
     best_model = mnb_grid.best_estimator_
-    print(f"Best Model: MNB ({mnb_grid.best_score_:.4f})")
+    best_score = mnb_grid.best_score_
+    best_params = mnb_grid.best_params_
+    print(f"Best Model: MNB ({best_score:.4f})")
 
 
 # %%
@@ -149,8 +153,8 @@ model_package = {
         "version": "0.1.0",
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "n_train": len(X_train),
-        "best_params": best_grid.best_params_,
-        "cv_f1_macro": best_grid.best_score_,
+        "best_params": best_params,
+        "cv_f1_macro": best_score,
     },
 }
 
