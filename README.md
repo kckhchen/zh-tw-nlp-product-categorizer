@@ -4,8 +4,6 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 
 這是一個基於 TF-IDF 以及 SVM 架構的 NLP 機器學習專案，透過自動辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
 
-> Data manipulation and training scripts of this project are written with Jupyter Notebook and converted to `.py` files with JupyText.
-
 ---
 
 ## Project Structure
