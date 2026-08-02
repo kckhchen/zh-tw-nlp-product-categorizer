@@ -1,20 +1,36 @@
-from fastapi import FastAPI
-from pydantic import BaseModel, Field
-from pathlib import Path
-from typing import List
+import os
 import joblib
 import numpy as np
+from pathlib import Path
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+from typing import List
 
 app = FastAPI(title="Product Classification API")
 
-# loading model
 BASE_DIR = Path(__file__).resolve().parent.parent
 model_dir = BASE_DIR / "models"
-model_path = model_dir / "tfidf_product_prediction.joblib"
+
+custom_model_path = os.getenv("MODEL_PATH")
+use_example = os.getenv("USE_EXAMPLE_MODEL", "false").lower() == "true"
+
+if custom_model_path:
+    model_path = Path(custom_model_path)
+elif use_example:
+    model_path = model_dir / "example_categorizer.joblib"
+
+if not model_path.exists():
+    fallback_path = model_dir / "example_categorizer.joblib"
+    print(f"Warning: Cannot find {model_path}！")
+    if fallback_path.exists():
+        print(f"Use fallback model: {fallback_path.name}")
+        model_path = fallback_path
+    else:
+        raise FileNotFoundError(f"Error: Cannot find fallback model: {fallback_path}")
 
 model_package = joblib.load(model_path)
 pipeline = model_package["pipeline"]
-cat_map = model_package["mapping"]
+cat_map = model_package.get("mapping", {})
 model_meta = model_package["meta"]
 
 classes = pipeline.classes_
