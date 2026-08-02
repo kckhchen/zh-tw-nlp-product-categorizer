@@ -8,7 +8,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: .venv (3.10.14)
+#     display_name: .venv (3.10.14.final.0)
 #     language: python
 #     name: python3
 # ---
@@ -85,16 +85,11 @@ mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
 svc_pipeline = Pipeline(
     [
         ("tfidf", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
-        (
-            "clf",
-            CalibratedClassifierCV(
-                estimator=LinearSVC(class_weight="balanced", random_state=100)
-            ),
-        ),
+        ( "clf", LinearSVC(class_weight="balanced", random_state=100)),
     ]
 )
 svc_param_grid = {
-    "clf__estimator__C": [0.1, 1.0, 10.0],
+    "clf__C": [0.1, 1.0, 10.0],
     "tfidf__ngram_range": [(1, 3), (1, 4), (1, 5)],
     "tfidf__min_df": [1, 3, 5],
 }
@@ -116,8 +111,15 @@ print("SVC Best Params:", svc_grid.best_params_)
 print("SVC Best F1 Score:", svc_grid.best_score_)
 
 if svc_grid.best_score_ >= mnb_grid.best_score_:
-    best_model = svc_grid.best_estimator_
+
+    # if svc is the better model, calibrated so that it outputs probs
+    best_svc = svc_grid.best_estimator_
+    calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=5)
+    calibrated_svc.fit(X_train, y_train)
+
+    best_model = calibrated_svc
     print(f"Best Model: SVC ({svc_grid.best_score_:.4f})")
+
 else:
     best_model = mnb_grid.best_estimator_
     print(f"Best Model: MNB ({mnb_grid.best_score_:.4f})")
