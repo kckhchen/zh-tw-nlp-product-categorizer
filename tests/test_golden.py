@@ -6,21 +6,13 @@ client = TestClient(app)
 
 THRESHOLD = 0.85
 
-GOLDEN = [
-    ("Logitech 羅技 G304 無線電競滑鼠", "1012"),
-    ("Nike Air Force 1 全白 休閒鞋 男", "1214"),
-    ("Apple iPhone 15 Pro Max 256G", "1110"),
-    ("花王 蕾妮亞 零觸感特薄 衛生棉", "1310"),
-    ("Nintendo Switch 薩爾達傳說 王國之淚", "1411"),
-]
 
-
-def test_top3_hit_rate():
+def test_top3_hit_rate(golden_data):
     hits = 0
-    total = len(GOLDEN)
+    total = len(golden_data)
     failed_cases = []
 
-    for product_name, expected_id in GOLDEN:
+    for product_name, expected_id in golden_data:
         response = client.post(
             "/api/v1/predict",
             json={"product_name": product_name},
