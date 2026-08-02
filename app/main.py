@@ -14,9 +14,9 @@ model_dir = BASE_DIR / "models"
 custom_model_path = os.getenv("MODEL_PATH")
 use_example = os.getenv("USE_EXAMPLE_MODEL", "false").lower() == "true"
 
-if custom_model_path:
+if custom_model_path and not use_example:
     model_path = Path(custom_model_path)
-elif use_example:
+else:
     model_path = model_dir / "example_categorizer.joblib"
 
 if not model_path.exists():
