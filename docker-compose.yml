@@ -1,9 +1,10 @@
 services:
-  classifier-api:
+  api:
     build: .
-    container_name: ecommerce_classifier_api
+    container_name: product_classifier_api
     ports:
       - '8000:8000'
-    restart: unless-stopped
-    environment:
-      - TZ=Asia/Taipei
+    volumes:
+      - ./models:/code/models
+    env_file:
+      - .env
