@@ -162,13 +162,13 @@ def train_model(args):
 
     feature = args.X
     label = args.y
-    random_state = args.random_state
-    test_size = args.test_size
+    random_state = args["random-state"]
+    test_size = args["test-size"]
     mapping = args.map
     destination = args.output
 
     # drop cats with sample size < 5
-    min_samples = max(args.min_samples, math.ceil(args.cv / (1 - test_size)))
+    min_samples = max(args["min-samples"], math.ceil(args.cv / (1 - test_size)))
     category_counts = df[label].value_counts()
     valid_categories = category_counts[category_counts >= min_samples].index
     df = df[df[label].isin(valid_categories)]
@@ -246,9 +246,9 @@ if __name__ == "__main__":
         help="Path to store the trained model",
     )
 
-    parser.add_argument("--random_state", type=int, default=100, help="Random state")
+    parser.add_argument("--random-state", type=int, default=100, help="Random state")
 
-    parser.add_argument("--test_size", type=float, default=0.2, help="Test size")
+    parser.add_argument("--test-size", type=float, default=0.2, help="Test size")
 
     parser.add_argument(
         "-v", "--version", type=str, default="unknown", help="Set version name"
@@ -256,7 +256,7 @@ if __name__ == "__main__":
 
     parser.add_argument("--cv", type=int, default=5, help="K-Fold for CV")
 
-    parser.add_argument("--min_sample", type=int, default=5, help="Category threshold")
+    parser.add_argument("--min-samples", type=int, default=5, help="Category threshold")
 
     args = parser.parse_args()
 
