@@ -17,8 +17,6 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 ├── data
 │   ├── example_training_data.csv # example training data
 │   └── example_cat_map.csv       # example category mapping
-├── img
-│   └── ...
 ├── models                        # model storage
 │   └── ...
 ├── scripts
@@ -74,7 +72,7 @@ Here are all the available flags:
 | `--random_state` | An integer-valued random state | `100` |
 | `-v` `--version` | Version attached to the model metadata | `"unknown"` |
 
-(*) The map has to be a csv file (with Header) where the first column contains the label predicted and the second column contains the values to be mapped to. The reason behind this is that category labels are typically unreadable strings (e.g. `1010`) that are for the server to read. Feel free to check out `data/example_cat_map.csv` to get a clearer idea.
+(*) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
 
 ### 3. Run API Server
 You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`.
