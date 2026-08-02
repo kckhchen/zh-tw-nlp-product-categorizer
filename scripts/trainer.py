@@ -77,7 +77,7 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state):
     return svc_grid
 
 
-def _decide_best_model(mnb_grid, svc_grid, X_train, y_train):
+def _decide_best_model(mnb_grid, svc_grid, X, y):
     print("MNB Best Params:", mnb_grid.best_params_)
     print("MNB Best F1 Score:", mnb_grid.best_score_)
     print("SVC Best Params:", svc_grid.best_params_)
@@ -87,7 +87,7 @@ def _decide_best_model(mnb_grid, svc_grid, X_train, y_train):
         # if svc is the better model, calibrated so that it outputs probs
         best_svc = svc_grid.best_estimator_
         calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=5)
-        calibrated_svc.fit(X_train, y_train)
+        calibrated_svc.fit(X, y)
 
         best_model = calibrated_svc
         best_score = svc_grid.best_score_
@@ -196,9 +196,7 @@ def train_model(args):
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state)
 
-    best_model, best_params, best_score = _decide_best_model(
-        mnb_grid, svc_grid, X_train, y_train
-    )
+    best_model, best_params, best_score = _decide_best_model(mnb_grid, svc_grid, X, y)
 
     _save_model(
         best_model,
