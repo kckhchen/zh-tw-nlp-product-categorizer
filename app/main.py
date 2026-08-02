@@ -50,6 +50,11 @@ class BatchPredictResponse(BaseModel):
     model_version: str
 
 
+@app.get("/model/info", tags=["System"])
+def get_model_info():
+    return {"status": "active", "model_metadata": model_meta}
+
+
 @app.post("/api/v1/predict", response_model=PredictResponse)
 def predict_category(request: ProductRequest):
     X_new = [request.product_name]
