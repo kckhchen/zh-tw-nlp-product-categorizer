@@ -21,7 +21,7 @@ else:
 
 if not model_path.exists():
     fallback_path = model_dir / "example_categorizer.joblib"
-    print(f"Warning: Cannot find {model_path}！")
+    print(f"Warning: Cannot find {model_path}")
     if fallback_path.exists():
         print(f"Use fallback model: {fallback_path.name}")
         model_path = fallback_path
