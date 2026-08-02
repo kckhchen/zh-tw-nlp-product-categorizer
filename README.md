@@ -1,0 +1,180 @@
+# Mandarin (zh-TW) E-commerce NLP Classifier
+
+This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
+
+這是一個基於 TF-IDF 以及 SVM 架構的 NLP 機器學習專案，透過自動辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
+
+> Data manipulation and training scripts of this project are written with Jupyter Notebook and converted to `.py` files with JupyText.
+
+---
+
+## Project Structure
+
+```text
+.
+├── app
+│   └── main.py                   # FastAPI app
+├── data
+│   ├── example_training_data.csv # example training data
+│   └── example_cat_map.csv       # example category mapping
+├── img
+│   └── ...
+├── models                        # model storage
+│   └── ...
+├── scripts
+│   └── trainer.py                # main training logic
+├── tests         
+│   ├── conftest.py
+│   ├── test_golden.py            # golden set testing
+│   └── example_golden_set.csv    # example golden set
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+└── README.md
+```
+
+## Quick Start
+
+### 1. Set up Environment
+```bash
+git clone https://github.com/kckhchen/zh-tw-nlp-product-categorizer.git
+cd zh-tw-nlp-product-categorizer
+
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 2. Train the Model on Data
+The training data should be a `.csv` including product names (features) and ground-truth categories (labels).
+
+Then run the training script with the following flags:
+
+```bash
+python3 scripts/trainer.py --data "your_training_data.csv" --X "feature_col_name" --y "label_col_name" --output "model.joblib"
+```
+
+Other optional flags will be listed below.
+
+Alternatively, you can use the `sample_training_data.csv` in the `data/` folder to test the script. In this case, you don't need those flags as the flags are defaulted to the example data.
+
+```bash
+python3 scripts/trainer.py --map "data/example_cat_map.csv"
+```
+
+Here are all the available flags:
+
+| flag | description | default values |
+| -------- | -------- | -------- |
+| `--data` | Path to training data (`.csv`) | `"data/example_training_data.csv"` |
+| `--X` | The feature column | `"product_name"` |
+| `--y` | The label column | `"cat_id"` |
+| `--output` | The output model path (`.joblib`) | `"models/example_categorizer.joblib"` |
+| `--map` | An (optional) map (`.csv`) to convert the label (*) | `None` |
+| `--random_state` | An integer-valued random state | `100` |
+| `-v` `--version` | Version attached to the model metadata | `"unknown"` |
+
+(*) The map has to be a csv file (with Header) where the first column contains the label predicted and the second column contains the values to be mapped to. The reason behind this is that category labels are typically unreadable strings (e.g. `1010`) that are for the server to read. Feel free to check out `data/example_cat_map.csv` to get a clearer idea.
+
+### 3. Run API Server
+You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`.
+
+**Option A: Local Environment**
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+**Option B: Docker Compose (Recommended)**
+
+Ensure Docker is installed and running, then start the service in the background:
+
+```bash
+docker-compose up -d --build
+```
+
+To stop the Docker service:
+```bash
+docker-compose down
+```
+
+Two environmental variables are available:
+| variable | description | default values |
+| -------- | -------- | -------- |
+| `MODEL_PATH` | Path to the predicting model. If not provided, fallback to example model. | `None` |
+| `USE_EXAMPLE_MODEL` | If `True`, the server uses the example model | `False` |
+
+You can set this up in a `.env` file when using `docker-compose`. 
+>Note: When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, e.g., `/code/models/your_custom_model.joblib`
+
+## API Usage
+
+### Request
+```bash
+curl -X 'POST' \
+  'http://localhost:8000/api/v1/predict' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "product_name": "羅技滑鼠"
+}'
+```
+
+### Response
+```json
+{
+  "product_name": "羅技滑鼠",
+  "predictions": [
+    {
+      "id": "1814",
+      "category": "鍵盤與滑鼠",
+      "probability": 0.65
+    },
+    {
+      "id": "2310",
+      "category": "零食和飲料",
+      "probability": 0.06
+    },
+    {
+      "id": "1817",
+      "category": "戶外園藝用品",
+      "probability": 0.06
+    }
+  ],
+  "model_version": "unknown"
+}
+```
+
+## Testing (Golden Set)
+To ensure the model's reliability before deployment, this project implements a Golden Set Testing mechanism using pytest. It evaluates whether the API can correctly return the expected category within its Top-3 predictions.
+
+You can run the test suite using the internal default data or provide your own .csv test set:
+```bash
+# Run with the default internal golden set
+python -m pytest tests/test_golden.py -v -s
+
+# Run with an external test set and a specific model
+python -m pytest tests/test_golden.py -v -s --golden-file "data/example_golden_set.csv" --use-example
+```
+
+
+## Pipeline Structure
+
+### Feature Extraction: TF-IDF
+
+The pipeline utilizes the TF-IDF model to extract text features. Since Traditional Chinese e-commerce product data often comprise a mix of Chinese characters and English words (brand names and product models), the TF-IDF model needs to be able to accommodate both.
+
+The TF-IDF model used in this project involves a `FeatureUnion` of two separate models. The `char` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics.
+
+### Classifier: CalibratedSVC/MNB
+
+This project trains the model with `Multinomial Naive Bayes (MNB)` / Calibrated `LinearSVC`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
+
+If SVC is the superior model, the winning `LinearSVC` model with parameter combination is later trained with a `CalibratedClassifierCV` again to output guesses with probabilities for practical uses.
+
+## Training Data
+
+This project can accommodate all kinds of data, depending on the user's purposes, as long as the data fits the structure mentioned in the Quick Start section.
+
+### Performance on Internal Dataset
+Although the training data is kept private, the pipeline was benchmarked on our internal dataset (a second-hand e-commerce marketplace dataset) of ~24,000 records across 84 categories. The final model (Calibrated `LinearSVC`) achieved a Macro F1-score of ~0.72, demonstrating its robustness in handling imbalanced, mixed-language e-commerce text data.
+
+The `sample_training_data.csv` provided in this repository is a synthetic dataset generated by a LLM model.
