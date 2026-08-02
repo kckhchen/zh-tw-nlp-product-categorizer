@@ -148,7 +148,7 @@ You can run the test suite using the internal default data or provide your own .
 python -m pytest tests/test_golden.py -v -s
 
 # Run with an external test set and a specific model
-python -m pytest tests/test_golden.py -v -s --golden-file "data/example_golden_set.csv" --use-example
+python -m pytest tests/test_golden.py -v -s --test "data/example_golden_test_set.csv" --use-example
 ```
 
 
@@ -158,7 +158,7 @@ python -m pytest tests/test_golden.py -v -s --golden-file "data/example_golden_s
 
 The pipeline utilizes the TF-IDF model to extract text features. Since Traditional Chinese e-commerce product data often comprise a mix of Chinese characters and English words (brand names and product models), the TF-IDF model needs to be able to accommodate both.
 
-The TF-IDF model used in this project involves a `FeatureUnion` of two separate models. The `char` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics.
+The TF-IDF model used in this project involves a `FeatureUnion` of two separate models. The `char_wb` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics.
 
 ### Classifier: CalibratedSVC/MNB
 
