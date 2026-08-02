@@ -73,14 +73,14 @@ mnb_pipeline = Pipeline(
 mnb_param_grid = {
     "clf__alpha": [0.1, 0.5, 1.0],
     "clf__fit_prior": [True, False],
-    "features__char_features__ngram_range": [(1, 3), (2, 4)],
-    "features__char_features__min_df": [1, 3],
+    "tfidf__char__ngram_range": [(1, 3), (2, 4)],
+    "tfidf__char__min_df": [1, 3],
 }
 mnb_grid = GridSearchCV(
     estimator=mnb_pipeline,
     param_grid=mnb_param_grid,
     cv=5,
-    n_jobs=-1,
+    n_jobs=1,
     scoring="f1_macro",
     verbose=2,
 )
@@ -95,14 +95,14 @@ svc_pipeline = Pipeline(
 )
 svc_param_grid = {
     "clf__C": [0.1, 1.0, 10.0],
-    "features__char_features__ngram_range": [(1, 3), (2, 4)],
-    "features__char_features__min_df": [1, 3],
+    "tfidf__char__ngram_range": [(1, 3), (2, 4)],
+    "tfidf__char__min_df": [1, 3],
 }
 svc_grid = GridSearchCV(
     estimator=svc_pipeline,
     param_grid=svc_param_grid,
     cv=5,
-    n_jobs=-1,
+    n_jobs=2,
     scoring="f1_macro",
     verbose=2,
 )
