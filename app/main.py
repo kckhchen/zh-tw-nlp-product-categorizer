@@ -27,9 +27,9 @@ else:
 
 if not model_path.exists():
     fallback_path = model_dir / "example_categorizer.joblib"
-    logging.warning(f"Warning: Cannot find {model_path}")
+    logger.warning("Warning: Cannot find %s", model_path)
     if fallback_path.exists():
-        logging.info(f"Use fallback model: {fallback_path.name}")
+        logger.info("Use fallback model: %s", fallback_path.name)
         model_path = fallback_path
     else:
         raise FileNotFoundError(f"Error: Cannot find fallback model: {fallback_path}")
@@ -119,7 +119,7 @@ def predict_batch(req: BatchRequest):
                 {
                     "id": cat_id,
                     "category": cat_map.get(cat_id, "UNKNOWN"),
-                    "probability": round(float(probs[i, j]), 2),
+                    "probability": float(probs[i, j]),
                 }
             )
 
