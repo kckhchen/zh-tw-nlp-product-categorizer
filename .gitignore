@@ -1,5 +1,6 @@
 scripts/*
 !scripts/trainer.py
+!scripts/helpers/
 
 models/*
 !models/example_categorizer*.joblib
@@ -10,5 +11,6 @@ data/*.csv
 !data/example_*.csv
 
 .env
+**/__pycache__/
 
 .pytest*/
