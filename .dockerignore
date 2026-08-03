@@ -1,5 +1,13 @@
 *
 
 !app/
-!models/
 !requirements.txt
+
+!scripts/
+scripts/*
+!scripts/trainer.py
+!scripts/helpers/
+
+!data/
+data/*
+!data/example_*.csv
