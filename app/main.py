@@ -1,10 +1,16 @@
 import os
 import joblib
 import numpy as np
+import logging
 from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated, List
+
+logging.basicConfig(
+    level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
+)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Product Classification API")
 
@@ -21,9 +27,9 @@ else:
 
 if not model_path.exists():
     fallback_path = model_dir / "example_categorizer.joblib"
-    print(f"Warning: Cannot find {model_path}")
+    logging.warning(f"Warning: Cannot find {model_path}")
     if fallback_path.exists():
-        print(f"Use fallback model: {fallback_path.name}")
+        logging.info(f"Use fallback model: {fallback_path.name}")
         model_path = fallback_path
     else:
         raise FileNotFoundError(f"Error: Cannot find fallback model: {fallback_path}")
