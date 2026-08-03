@@ -11,21 +11,24 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 ```text
 .
 ├── app
-│   └── main.py                   # FastAPI app
+│   └── main.py                        # FastAPI app
 ├── data
-│   ├── example_training_data.csv # example training data
-│   └── example_cat_map.csv       # example category mapping
-├── models                        # model storage
+│   ├── example_training_data.csv      # example training data
+│   └── example_cat_map.csv            # example category mapping
+├── models                             # model storage
 │   └── ...
 ├── scripts
-│   └── trainer.py                # main training logic
+│   └── trainer.py                     # main training logic
 ├── tests         
 │   ├── conftest.py
-│   ├── test_golden.py            # golden set testing
-│   └── example_golden_set.csv    # example golden set
+│   ├── test_golden.py                 # golden set testing
+│   ├── test_smoke.py                  # smoke tests
+│   └── example_golden_test_set.csv    # example golden set
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
+├── pytest.ini
+├── LICENSE
 └── README.md
 ```
 
@@ -55,7 +58,7 @@ Other optional flags will be listed below.
 Alternatively, you can use the `sample_training_data.csv` in the `data/` folder to test the script. In this case, you don't need those flags as the flags are defaulted to the example data.
 
 ```bash
-python3 scripts/trainer.py --map "data/example_cat_map.csv"
+python3 scripts/trainer.py --map "data/example_cat_map.csv" -v "example-v1"
 ```
 
 Here are all the available flags:
@@ -67,8 +70,11 @@ Here are all the available flags:
 | `--y` | The label column | `"cat_id"` |
 | `--output` | The output model path (`.joblib`) | `"models/example_categorizer.joblib"` |
 | `--map` | An (optional) map (`.csv`) to convert the label (*) | `None` |
-| `--random_state` | An integer-valued random state | `100` |
-| `-v` `--version` | Version attached to the model metadata | `"unknown"` |
+| `--random-state` | An integer-valued random state | `100` |
+| `-v` `--version` | Version attached to the model metadata | `""` (empty string) |
+| `--test-size` | A float between `0` and `1` to determine the proportion of test data | `0.2` |
+| `--cv` | Number of folds for cross-validation | `5` |
+| `--min-samples` | Sample size threshold under which a category is dropped | `5` |
 
 (*) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
 
@@ -135,20 +141,20 @@ curl -X 'POST' \
       "probability": 0.06
     }
   ],
-  "model_version": "unknown"
+  "model_version": "example-v1"
 }
 ```
 
-## Testing (Golden Set)
-To ensure the model's reliability before deployment, this project implements a Golden Set Testing mechanism using pytest. It evaluates whether the API can correctly return the expected category within its Top-3 predictions.
+## Testing
+To ensure the model's reliability before deployment, this project implements a Golden Set Testing and a Smoke Testing mechanism using `pytest`. The golden set test evaluates whether the API can correctly return the expected category within its Top-3 predictions. The smoke test evaluates whether the API responses correctly and if the ids in the test set and the map line up.
 
 You can run the test suite using the internal default data or provide your own .csv test set:
 ```bash
-# Run with the default internal golden set
-python -m pytest tests/test_golden.py -v -s
+# Run with your custom test set and threshold
+python -m pytest tests/ --test "your_test_set.csv" --map "your_cat_map.csv" --threshold 0.85 -v -s
 
-# Run with an external test set and a specific model
-python -m pytest tests/test_golden.py -v -s --test "data/example_golden_test_set.csv" --use-example
+# Run with an example golden test set
+python -m pytest tests/ --use-example -v -s
 ```
 
 
@@ -158,13 +164,26 @@ python -m pytest tests/test_golden.py -v -s --test "data/example_golden_test_set
 
 The pipeline utilizes the TF-IDF model to extract text features. Since Traditional Chinese e-commerce product data often comprise a mix of Chinese characters and English words (brand names and product models), the TF-IDF model needs to be able to accommodate both.
 
-The TF-IDF model used in this project involves a `FeatureUnion` of two separate models. The `char_wb` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics.
+The TF-IDF model used in this project involves a `FeatureUnion` of two separate models. The `char`/`char_wb` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics.
 
 ### Classifier: CalibratedSVC/MNB
 
 This project trains the model with `Multinomial Naive Bayes (MNB)` / Calibrated `LinearSVC`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
 
 If SVC is the superior model, the winning `LinearSVC` model with parameter combination is later trained with a `CalibratedClassifierCV` again to output guesses with probabilities for practical uses.
+
+### Hyperparameter Tuning
+GridSearchCV is used to tune the following hyperparameters:
+
+| Model | Parameter | Candidate Values |
+| :--- | :--- | :--- |
+| **MNB** | `alpha` | `[0.1, 0.5, 1.0]` |
+| **MNB** | `fit_prior` | `[True, False]` |
+| **LinearSVC** | `C` | `[0.1, 1.0, 10.0]` |
+| **TF-IDF** | `ngram_range` | `[(1, 3), (2, 4)]` |
+| **TF-IDF** | `min_df` | `[1, 3]` |
+| **TF-IDF (char)** | `analyzer` | `["char", "char_wb"]` |
+
 
 ## Training Data
 
@@ -173,4 +192,4 @@ This project can accommodate all kinds of data, depending on the user's purposes
 ### Performance on Internal Dataset
 Although the training data is kept private, the pipeline was benchmarked on our internal dataset (a second-hand e-commerce marketplace dataset) of ~24,000 records across 84 categories. The final model (Calibrated `LinearSVC`) achieved a Macro F1-score of ~0.72, demonstrating its robustness in handling imbalanced, mixed-language e-commerce text data.
 
-The `sample_training_data.csv` provided in this repository is a synthetic dataset generated by a LLM model.
+The example dataset is synthetic (LLM-generated) and released under the same MIT license. The internal benchmark dataset is proprietary and not included.
