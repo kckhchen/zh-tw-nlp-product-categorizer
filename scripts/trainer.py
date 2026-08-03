@@ -2,9 +2,10 @@ import os
 import pandas as pd
 import json
 import logging
+from joblib import effective_n_jobs
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import classification_report, f1_score
-from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.model_selection import train_test_split, cross_val_score, ParameterGrid
 from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -23,58 +24,68 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def _train_mnb_grid(X_train, y_train, vectorizer, cv, n_jobs):
+def _train_grid(kind, X_train, y_train, *, random_state, cv, n_jobs, fit_params=None):
 
-    sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
-
-    mnb_pipeline = Pipeline(
+    tfidf = FeatureUnion(
         [
-            ("tfidf", vectorizer),
-            ("clf", MultinomialNB()),
+            ("char", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
+            (
+                "word",
+                TfidfVectorizer(
+                    analyzer="word",
+                    token_pattern=r"[A-Za-z0-9]+",
+                    ngram_range=(1, 2),
+                    sublinear_tf=True,
+                ),
+            ),
         ]
     )
-    mnb_param_grid = {
-        "clf__alpha": [0.1, 0.5, 1.0],
-        "clf__fit_prior": [True, False],
+
+    param_grid = {
         "tfidf__char__ngram_range": [(1, 3), (2, 4)],
         "tfidf__char__min_df": [1, 3],
         "tfidf__char__analyzer": ["char", "char_wb"],
     }
-    mnb_grid = GridSearchCV(
-        estimator=mnb_pipeline,
-        param_grid=mnb_param_grid,
+
+    if kind == "svc":
+        param_grid["clf__C"] = [0.1, 1.0, 10.0]
+        pipeline = Pipeline(
+            [
+                ("tfidf", tfidf),
+                ("clf", LinearSVC(class_weight="balanced", random_state=random_state)),
+            ]
+        )
+    elif kind == "mnb":
+        param_grid["clf__alpha"] = [0.1, 0.5, 1.0]
+        param_grid["clf__fit_prior"] = [True, False]
+        pipeline = Pipeline(
+            [
+                ("tfidf", tfidf),
+                ("clf", MultinomialNB()),
+            ]
+        )
+    else:
+        raise NotImplementedError("Kind not supported")
+
+    logger.info(
+        "Grid[%s]: %d combos × %d folds, n_jobs=%d (effective=%d)",
+        kind,
+        len(list(ParameterGrid(param_grid))),
+        cv,
+        n_jobs,
+        effective_n_jobs(n_jobs),
+    )
+
+    grid = GridSearchCV(
+        estimator=pipeline,
+        param_grid=param_grid,
         cv=cv,
         n_jobs=n_jobs,
         scoring="f1_macro",
     )
-    mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
+    grid.fit(X_train, y_train, **(fit_params or {}))
 
-    return mnb_grid
-
-
-def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv, n_jobs):
-    svc_pipeline = Pipeline(
-        [
-            ("tfidf", vectorizer),
-            ("clf", LinearSVC(class_weight="balanced", random_state=random_state)),
-        ]
-    )
-    svc_param_grid = {
-        "clf__C": [0.1, 1.0, 10.0],
-        "tfidf__char__ngram_range": [(1, 3), (2, 4)],
-        "tfidf__char__min_df": [1, 3],
-        "tfidf__char__analyzer": ["char", "char_wb"],
-    }
-    svc_grid = GridSearchCV(
-        estimator=svc_pipeline,
-        param_grid=svc_param_grid,
-        cv=cv,
-        n_jobs=n_jobs,
-        scoring="f1_macro",
-    )
-    svc_grid.fit(X_train, y_train)
-
-    return svc_grid
+    return grid
 
 
 def _build_mnb(mnb_grid):
@@ -170,24 +181,21 @@ def train_model(data_path, map_path, destination, version, config):
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
 
-    tfidf = FeatureUnion(
-        [
-            ("char", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
-            (
-                "word",
-                TfidfVectorizer(
-                    analyzer="word",
-                    token_pattern=r"[A-Za-z0-9]+",
-                    ngram_range=(1, 2),
-                    sublinear_tf=True,
-                ),
-            ),
-        ]
-    )
-
     logger.info("Start training MNB/SVC models...")
-    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv, n_jobs)
-    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv, n_jobs)
+    sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
+
+    mnb_grid = _train_grid(
+        "mnb",
+        X_train,
+        y_train,
+        random_state=random_state,
+        cv=cv,
+        n_jobs=n_jobs,
+        fit_params={"clf__sample_weight": sample_weight},
+    )
+    svc_grid = _train_grid(
+        "svc", X_train, y_train, random_state=random_state, cv=cv, n_jobs=n_jobs
+    )
 
     logger.info("Training completed. Picking best model...")
     mnb_est, mnb_params = _build_mnb(mnb_grid)
