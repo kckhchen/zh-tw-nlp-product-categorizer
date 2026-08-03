@@ -51,6 +51,17 @@ def _validate_args(parser, args):
                 f"These flags are required unless --use-example is present: {flags}"
             )
 
+
+def _resolve_n_jobs(requested):
+    if requested is not None and requested != -1:
+        return requested
+    try:
+        available = len(os.sched_getaffinity(0))
+    except AttributeError:
+        available = os.cpu_count() or 1
+    return max(1, available - 1)
+
+
 def _load_training_data(path):
     try:
         df = pd.read_csv(path)
@@ -93,7 +104,7 @@ def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
     return result_df, dropped
 
 
-def _train_mnb_grid(X_train, y_train, vectorizer, cv):
+def _train_mnb_grid(X_train, y_train, vectorizer, cv, n_jobs):
 
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 
@@ -114,7 +125,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer, cv):
         estimator=mnb_pipeline,
         param_grid=mnb_param_grid,
         cv=cv,
-        n_jobs=-1,
+        n_jobs=-n_jobs,
         scoring="f1_macro",
     )
     mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
@@ -122,7 +133,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer, cv):
     return mnb_grid
 
 
-def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv):
+def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv, n_jobs):
     svc_pipeline = Pipeline(
         [
             ("tfidf", vectorizer),
@@ -139,7 +150,7 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv):
         estimator=svc_pipeline,
         param_grid=svc_param_grid,
         cv=cv,
-        n_jobs=-1,
+        n_jobs=n_jobs,
         scoring="f1_macro",
     )
     svc_grid.fit(X_train, y_train)
@@ -154,7 +165,7 @@ def _build_mnb(mnb_grid):
 def _build_svc(svc_grid, cv_cal):
     base = clone(svc_grid.best_estimator_)
     return (
-        CalibratedClassifierCV(estimator=base, cv=cv_cal, ensemble=False),
+        CalibratedClassifierCV(estimator=base, cv=cv_cal, n_jobs=1, ensemble=False),
         svc_grid.best_params_,
     )
 
@@ -261,6 +272,8 @@ def train_model(args):
     min_samples = args.min_samples
     cv = args.cv
     cv_cal = args.cv_cal
+    n_jobs = _resolve_n_jobs(args.n_jobs)
+
     mapping = _load_category_map(map_path)
 
     df, dropped = _drop_small_categories(
@@ -289,8 +302,8 @@ def train_model(args):
     )
 
     logger.info("Start training MNB/SVC models...")
-    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
-    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
+    mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv, n_jobs)
+    svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv, n_jobs)
 
     logger.info("Training completed. Picking best model...")
     mnb_est, mnb_params = _build_mnb(mnb_grid)
@@ -400,6 +413,13 @@ if __name__ == "__main__":
         type=int,
         default=None,
         help="Drop classes below this count (auto-derived if omitted)",
+    )
+    parser.add_argument(
+        "--n-jobs",
+        type=int,
+        default=None,
+        help="Parallel jobs (default: auto, cpu_affinity-1). "
+        "Use 1 for deterministic timing, -1 for auto.",
     )
 
     args = parser.parse_args()
