@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated, List
+DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 
 logging.basicConfig(
     level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
@@ -14,25 +15,24 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Product Classification API")
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-model_dir = BASE_DIR / "models"
-
 custom_model_path = os.getenv("MODEL_PATH")
 use_example = os.getenv("USE_EXAMPLE_MODEL", "false").lower() == "true"
 
 if custom_model_path and not use_example:
     model_path = Path(custom_model_path)
 else:
-    model_path = model_dir / "example_categorizer.joblib"
+    model_path = DEFAULT_MODEL_DIR / "example_categorizer.joblib"
 
 if not model_path.exists():
-    fallback_path = model_dir / "example_categorizer.joblib"
+    fallback_path = DEFAULT_MODEL_DIR / "example_categorizer.joblib"
     logger.warning("Warning: Cannot find %s", model_path)
     if fallback_path.exists():
-        logger.info("Use fallback model: %s", fallback_path.name)
+        logger.info("Use fallback example model: %s", fallback_path.name)
         model_path = fallback_path
     else:
-        raise FileNotFoundError(f"Error: Cannot find fallback model: {fallback_path}")
+        raise FileNotFoundError(
+            f"Error: Cannot find fallback example model: {fallback_path}"
+        )
 
 model_package = joblib.load(model_path)
 pipeline = model_package["pipeline"]
