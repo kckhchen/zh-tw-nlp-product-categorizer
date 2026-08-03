@@ -207,12 +207,11 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
         zero_division=0,
         output_dict=True,
     )
-    logger.info(
-        "Classification Report: \n"
-        + classification_report(
-            y_test, y_pred, labels=labels, target_names=target_names, zero_division=0
-        ),
-    )
+
+    pd.set_option("display.unicode.east_asian_width", True)
+    df_report = pd.DataFrame(report).T.round(4)
+    logger.info("Classification Report: \n\n" + df_report.to_string() + "\n")
+
     return report
 
 
@@ -256,9 +255,11 @@ def train_model(args):
         ]
     )
 
+    logger.info("Start training MNB/SVC models...")
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
+    logger.info("Training completed. Picking best model...")
     mnb_est, mnb_params = _build_mnb(mnb_grid)
     svc_est, svc_params = _build_svc(svc_grid, cv_cal)
 
@@ -276,6 +277,7 @@ def train_model(args):
     report = _print_classification_report(eval_model, X_test, y_test, mapping=mapping)
 
     # train final model with all data
+    logger.info("Fitting final model...")
     final_model = _fit(clone(est), kind, X, y)
 
     # without held-out set, final model sanity check
