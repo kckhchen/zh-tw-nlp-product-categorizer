@@ -7,6 +7,7 @@ import json
 import platform
 from datetime import datetime, timezone
 import sklearn
+import logging
 from pathlib import Path
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report, f1_score
@@ -19,16 +20,21 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
+logging.basicConfig(
+    level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
+)
+logger = logging.getLogger(__name__)
+
 
 def _load_training_data(path):
     try:
         df = pd.read_csv(path)
         return df
     except FileNotFoundError as e:
-        print(f"Traininig data not found: {path}")
+        logger.error(f"Traininig data not found: {path}")
         raise
     except Exception as e:
-        print(f"Unexpected Error: {e}")
+        logger.error(f"Unexpected Error: {e}")
         raise
 
 
@@ -53,7 +59,7 @@ def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
     category_counts = df[label].value_counts()
     valid_categories = category_counts[category_counts >= min_samples].index
     dropped = len(category_counts) - len(valid_categories)
-    print(
+    logger.info(
         f"min_samples={min_samples} (auto={args.min_samples is None}), "
         f"dropped {dropped}/{len(category_counts)} classes"
     )
@@ -180,13 +186,12 @@ def _save_model(model, destination, meta, mapping=None):
     dest.with_suffix(".report.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
-    print(f"Model saved to {dest} ({dest.stat().st_size / 1024:.1f} KB)")
+    logger.info(f"Model saved to {dest} ({dest.stat().st_size / 1024:.1f} KB)")
 
 
 def _print_classification_report(model, X_test, y_test, mapping=None):
 
     y_pred = model.predict(X_test)
-    print("Classification Report:")
     labels = sorted(y_test.unique())
     if mapping:
         target_names = [
@@ -202,10 +207,11 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
         zero_division=0,
         output_dict=True,
     )
-    print(
-        classification_report(
+    logger.info(
+        "Classification Report: \n"
+        + classification_report(
             y_test, y_pred, labels=labels, target_names=target_names, zero_division=0
-        )
+        ),
     )
     return report
 
@@ -279,7 +285,7 @@ def train_model(args):
 
     train_f1 = f1_score(y, final_model.predict(X), average="macro")
     eval_train_f1 = f1_score(y_train, eval_model.predict(X_train), average="macro")
-    print(
+    logger.info(
         f"Sanity — final train f1: {train_f1:.4f} | eval train f1: {eval_train_f1:.4f}"
     )
     if train_f1 < eval_train_f1 - 0.05:
