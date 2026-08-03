@@ -61,7 +61,6 @@ def _resolve_min_samples(requested_ms, cv, cv_cal, test_size):
 
 
 def _check_paths(data_path, map_path, destination):
-    out = {}
     if not Path(data_path).exists():
         raise FileNotFoundError(f"--data does not exist: {data_path}")
 
