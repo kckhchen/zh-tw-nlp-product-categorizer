@@ -3,6 +3,7 @@ import pandas as pd
 import json
 import logging
 from joblib import effective_n_jobs
+from typing import Any, cast
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import classification_report, f1_score
 from sklearn.model_selection import train_test_split, cross_val_score, ParameterGrid
@@ -100,20 +101,6 @@ def _build_svc(svc_grid, cv_cal):
     )
 
 
-def _cv_score(est, kind, X, y, cv):
-    if kind == "mnb":
-        sample_weight = compute_sample_weight("balanced", y)
-        return cross_val_score(
-            est,
-            X,
-            y,
-            cv=cv,
-            scoring="f1_macro",
-            params={"clf__sample_weight": sample_weight},
-        ).mean()
-    return cross_val_score(est, X, y, cv=cv, scoring="f1_macro").mean()
-
-
 def _fit(est, kind, X, y):
     if kind == "mnb":
         sw = compute_sample_weight(class_weight="balanced", y=y)
@@ -121,7 +108,7 @@ def _fit(est, kind, X, y):
     return est.fit(X, y)
 
 
-def _print_classification_report(model, X_test, y_test, mapping=None):
+def _print_classification_report(model, X_test, y_test, mapping=None) -> dict[str, Any]:
 
     y_pred = model.predict(X_test)
     labels = sorted(y_test.unique())
@@ -131,13 +118,16 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
         ]
     else:
         target_names = None
-    report = classification_report(
-        y_test,
-        y_pred,
-        labels=labels,
-        target_names=target_names,
-        zero_division=0,
-        output_dict=True,
+    report = cast(
+        dict[str, Any],
+        classification_report(
+            y_test,
+            y_pred,
+            labels=labels,
+            target_names=target_names,
+            zero_division=0,
+            output_dict=True,
+        ),
     )
 
     pd.set_option("display.unicode.east_asian_width", True)
@@ -202,7 +192,7 @@ def train_model(data_path, map_path, destination, version, config):
     svc_est, svc_params = _build_svc(svc_grid, cv_cal)
 
     mnb_score = mnb_grid.best_score_
-    svc_score = _cv_score(clone(svc_est), "svc", X_train, y_train, cv)
+    svc_score = cross_val_score(clone(svc_est), X, y, cv=cv, scoring="f1_macro").mean()
 
     est, kind, params, sel_score = (
         (svc_est, "svc", svc_params, svc_score)
