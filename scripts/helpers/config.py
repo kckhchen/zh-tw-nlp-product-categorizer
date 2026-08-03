@@ -35,10 +35,8 @@ def _validate_args(parser, args):
 def _resolve_n_jobs(requested):
     if requested is not None and requested != -1:
         return requested
-    try:
-        available = len(os.sched_getaffinity(0))
-    except AttributeError:
-        available = os.cpu_count() or 1
+
+    available = os.cpu_count() or 1
     return max(1, available - 1)
 
 
