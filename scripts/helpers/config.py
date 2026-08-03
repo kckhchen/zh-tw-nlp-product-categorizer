@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_args(parser, args):
-    conditional_args = ["data", "X", "y", "output"]
+    conditional_args = ["data", "X", "y", "output", "map"]
 
     if args.use_example:
         provided_forbidden_args = [
