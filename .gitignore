@@ -1,8 +1,9 @@
 scripts/*
 !scripts/trainer.py
 
-models/*.joblib
-!models/example_categorizer.joblib
+models/*
+!models/example_categorizer*.joblib
+!models/example_categorizer*.report.json
 
 data/*.json
 data/*.csv
