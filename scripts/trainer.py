@@ -36,10 +36,28 @@ def _load_category_map(path=None):
     return None
 
 
-def _drop_small_categories(df, label, min_samples, cv, test_size):
-    lb = max(min_samples, math.ceil(cv / (1 - test_size)))
+def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
+    # lb = max(min_samples, math.ceil(cv / (1 - test_size)))
+    # category_counts = df[label].value_counts()
+    # valid_categories = category_counts[category_counts >= lb].index
+    # result_df = df[df[label].isin(valid_categories)]
+
+    required = math.ceil(max(cv, cv_cal) / (1 - test_size))
+    min_samples = min_samples if min_samples is not None else required
+
+    if min_samples < required:
+        raise ValueError(
+            f"--min_samples={min_samples} too low：cv={cv}, calibration_cv={cv_cal}, "
+            f"test_size={test_size} requires {required} data points per category to do Stratified K-Fold."
+        )
+
     category_counts = df[label].value_counts()
-    valid_categories = category_counts[category_counts >= lb].index
+    valid_categories = category_counts[category_counts >= min_samples].index
+    dropped = len(category_counts) - len(valid_categories)
+    print(
+        f"min_samples={min_samples} (auto={args.min_samples is None}), "
+        f"dropped {dropped}/{len(category_counts)} classes"
+    )
     result_df = df[df[label].isin(valid_categories)]
 
     return result_df
@@ -209,7 +227,7 @@ def train_model(args):
     mapping = args.map
     mapping = _load_category_map(mapping)
 
-    df = _drop_small_categories(df, label, min_samples, cv, test_size)
+    df = _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size)
     X = df[feature]
     y = df[label]
 
