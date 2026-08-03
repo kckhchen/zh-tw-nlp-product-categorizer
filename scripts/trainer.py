@@ -20,11 +20,36 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
+EX_DATA_PATH = "data/example_training_data.csv"
+EX_CAT_MAP_PATH = "data/example_cat_map.csv"
+EX_OUTPUT = "models/example_categorizer.joblib"
+EX_X = "product_name"
+EX_Y = "cat_id"
+
+
 logging.basicConfig(
     level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
 )
 logger = logging.getLogger(__name__)
 
+
+def _validate_args(parser, args):
+    conditional_args = ["data", "X", "y", "map", "output"]
+
+    if args.use_example:
+        provided_forbidden_args = [
+            arg for arg in conditional_args if getattr(args, arg) is not None
+        ]
+        if provided_forbidden_args:
+            flags = ", ".join([f"--{arg}" for arg in provided_forbidden_args])
+            parser.error(f"flag --use-example cannot be used with : {flags}")
+    else:
+        missing_args = [arg for arg in conditional_args if getattr(args, arg) is None]
+        if missing_args:
+            flags = ", ".join([f"--{arg}" for arg in missing_args])
+            parser.error(
+                f"These flags are required unless --use-example is present: {flags}"
+            )
 
 def _load_training_data(path):
     try:
@@ -217,18 +242,25 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
 
 def train_model(args):
 
-    df_raw = _load_training_data(args.data)
+    if args.use_example:
+        df_raw = _load_training_data(EX_DATA_PATH)
+        map_path = EX_CAT_MAP_PATH
+        destination = EX_OUTPUT
+        feature = EX_X
+        label = EX_Y
+    else:
+        df_raw = _load_training_data(args.data)
+        map_path = args.map
+        destination = args.output
+        feature = args.X
+        label = args.y
 
-    feature = args.X
-    label = args.y
     random_state = args.random_state
     test_size = args.test_size
-    destination = args.output
     min_samples = args.min_samples
     cv = args.cv
     cv_cal = args.cv_cal
-    mapping = args.map
-    mapping = _load_category_map(mapping)
+    mapping = _load_category_map(map_path)
 
     df, dropped = _drop_small_categories(
         df_raw, label, min_samples, cv, cv_cal, test_size
@@ -336,27 +368,18 @@ def train_model(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="E-commerce NLP Categorizer Trainer")
 
+    parser.add_argument("--data", type=str, help="Path to training data (csv)")
+    parser.add_argument("--X", type=str, help="Feature column for training")
+    parser.add_argument("--y", type=str, help="Label column for training")
+    parser.add_argument("--map", type=str, help="Path to mapping csv")
+    parser.add_argument("--output", type=str, help="Path to store the trained model")
+
     parser.add_argument(
-        "--data",
-        type=str,
-        default="data/example_training_data.csv",
-        help="Path to training data (csv)",
+        "--use-example",
+        action="store_true",
+        help="Use example data to train model",
     )
-    parser.add_argument(
-        "--X", type=str, default="product_name", help="Feature column for training"
-    )
-    parser.add_argument(
-        "--y", type=str, default="cat_id", help="Label column for training"
-    )
-    parser.add_argument(
-        "--map", type=str, required=False, help="Path to mapping csv (optional)"
-    )
-    parser.add_argument(
-        "--output",
-        type=str,
-        default="models/example_categorizer.joblib",
-        help="Path to store the trained model",
-    )
+
     parser.add_argument("--random-state", type=int, default=100, help="Random state")
     parser.add_argument("--test-size", type=float, default=0.2, help="Test size")
     parser.add_argument(
@@ -366,18 +389,20 @@ if __name__ == "__main__":
         "--cv", type=int, default=5, help="Folds for hyperparameter grid search"
     )
     parser.add_argument(
-        "--cv_cal",
+        "--cv-cal",
         type=int,
         default=3,
         help="Folds for probability calibration (sigmoid needs few)",
     )
     parser.add_argument(
-        "--min_samples",
+        "--min-samples",
         type=int,
         default=None,
         help="Drop classes below this count (auto-derived if omitted)",
     )
 
     args = parser.parse_args()
+
+    _validate_args(parser, args)
 
     train_model(args)
