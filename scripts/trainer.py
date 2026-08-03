@@ -192,7 +192,9 @@ def train_model(data_path, map_path, destination, version, config):
     svc_est, svc_params = _build_svc(svc_grid, cv_cal)
 
     mnb_score = mnb_grid.best_score_
-    svc_score = cross_val_score(clone(svc_est), X, y, cv=cv, scoring="f1_macro").mean()
+    svc_score = cross_val_score(
+        clone(svc_est), X_train, y_train, cv=cv, scoring="f1_macro"
+    ).mean()
 
     est, kind, params, sel_score = (
         (svc_est, "svc", svc_params, svc_score)
