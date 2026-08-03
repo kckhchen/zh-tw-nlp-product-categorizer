@@ -111,7 +111,7 @@ Here are all the available flags:
 | `--n-jobs` | Number of CPUs for parallel processing | N (auto calculated if absent) |
 | `--use-example` | If present, use the example data/mapping/destination, etc. | N (default: `False`)(*2) |
 
-(*1) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
+(*1) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output. If `--map` is omitted, the API will return `"UNKNOWN"` for the category field while `id` still works.
 
 (*2) If `--use-example` is present, `--data`, `--X`, `--y`, `--output`, and `--map` are automatically set to the example value and **are not required anymore**. You can still tweak other flags to change the behavior of the trainer.
 
