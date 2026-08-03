@@ -105,3 +105,10 @@ def cat_map(request):
 @pytest.fixture
 def threshold(request):
     return request.config.getoption("--threshold")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def report_model():
+    from app.main import model_path, model_meta
+
+    print(f"\n Model: {model_path} (version={model_meta.get('version')})")
