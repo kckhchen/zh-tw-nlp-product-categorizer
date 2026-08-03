@@ -1,9 +1,13 @@
+import os
 import joblib
 import pandas as pd
 import argparse
 import math
 import json
+import platform
 from datetime import datetime, timezone
+import sklearn
+from pathlib import Path
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.model_selection import train_test_split, cross_val_score
@@ -37,11 +41,6 @@ def _load_category_map(path=None):
 
 
 def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
-    # lb = max(min_samples, math.ceil(cv / (1 - test_size)))
-    # category_counts = df[label].value_counts()
-    # valid_categories = category_counts[category_counts >= lb].index
-    # result_df = df[df[label].isin(valid_categories)]
-
     required = math.ceil(max(cv, cv_cal) / (1 - test_size))
     min_samples = min_samples if min_samples is not None else required
 
@@ -60,7 +59,7 @@ def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
     )
     result_df = df[df[label].isin(valid_categories)]
 
-    return result_df
+    return result_df, dropped
 
 
 def _train_mnb_grid(X_train, y_train, vectorizer, cv):
@@ -150,39 +149,38 @@ def _fit(est, kind, X, y):
     return est.fit(X, y)
 
 
-def _save_model(
-    model,
-    destination,
-    train_size,
-    final_size,
-    kind,
-    best_params,
-    best_scores,
-    version,
-    mapping=None,
-):
-
-    model_package = {
-        "pipeline": model,
-        "meta": {
-            "version": version,
-            "trained_at": datetime.now(timezone.utc).isoformat(),
-            "n_train_eval": train_size,
-            "n_train_final": final_size,
-            "kind": kind,
-            "best_params": best_params,
-            "best_scores": best_scores,
+def _build_meta(*, version, kind, config, data, metrics):
+    return {
+        "version": version,
+        "model_kind": kind,
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "config": {
+            **config,
+            "sklearn_version": sklearn.__version__,
+            "python_version": platform.python_version(),
         },
+        "data": data,
+        "metrics": metrics,
     }
 
-    if mapping:
-        model_package["mapping"] = mapping
 
-    joblib.dump(model_package, destination)
-    print(f"Model saved to {destination}.")
-    model_info = model_package.copy()
-    model_info.pop("pipeline", None)
-    print(f"Model details: {json.dumps(model_info, ensure_ascii=False, indent=2)}")
+def _save_model(model, destination, meta, mapping=None):
+
+    dest = Path(destination)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    package = {"pipeline": model, "meta": meta}
+    if mapping:
+        package["mapping"] = mapping
+
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    joblib.dump(package, tmp)
+    tmp.replace(dest)
+
+    dest.with_suffix(".report.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
+    print(f"Model saved to {dest} ({dest.stat().st_size / 1024:.1f} KB)")
 
 
 def _print_classification_report(model, X_test, y_test, mapping=None):
@@ -214,7 +212,7 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
 
 def train_model(args):
 
-    df = _load_training_data(args.data)
+    df_raw = _load_training_data(args.data)
 
     feature = args.X
     label = args.y
@@ -227,7 +225,9 @@ def train_model(args):
     mapping = args.map
     mapping = _load_category_map(mapping)
 
-    df = _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size)
+    df, dropped = _drop_small_categories(
+        df_raw, label, min_samples, cv, cv_cal, test_size
+    )
     X = df[feature]
     y = df[label]
 
@@ -287,21 +287,41 @@ def train_model(args):
             f"final refit anomaly: {train_f1:.4f} vs {eval_train_f1:.4f}"
         )
 
+    meta = _build_meta(
+        version=args.version,
+        kind=kind,
+        config={
+            "cv": cv,
+            "calibration_cv": cv_cal,
+            "min_samples": min_samples,
+            "test_size": test_size,
+            "random_state": random_state,
+            "feature_col": feature,
+            "label_col": label,
+            "model_params": params,
+        },
+        data={
+            "source": os.path.basename(args.data),
+            "n_total": len(df_raw),
+            "n_train_eval": len(X_train),
+            "n_train_final": len(X),
+            "n_test": len(X_test),
+            "n_classes": int(y.nunique()),
+            "dropped_classes": dropped,
+        },
+        metrics={
+            "selection_f1_macro": sel_score,
+            "test_f1_macro": report["macro avg"]["f1-score"],
+            "test_accuracy": report["accuracy"],
+            "train_f1_macro": train_f1,
+        },
+    )
+
     _save_model(
         final_model,
         destination,
-        len(X_train),
-        len(X),
-        kind,
-        params,
-        best_scores={
-            "cv_f1_macro_selection": sel_score,
-            "test_f1_macro": report["macro avg"]["f1-score"],
-            "test_accuracy": report["accuracy"],
-            "test_size": len(X_test),
-        },
-        version=args.version,
-        mapping=mapping,
+        meta,
+        mapping=_load_category_map(args.map) if args.map else None,
     )
 
 
