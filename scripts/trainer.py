@@ -243,18 +243,19 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
 def train_model(args):
 
     if args.use_example:
-        df_raw = _load_training_data(EX_DATA_PATH)
+        data_path = EX_DATA_PATH
         map_path = EX_CAT_MAP_PATH
         destination = EX_OUTPUT
         feature = EX_X
         label = EX_Y
     else:
-        df_raw = _load_training_data(args.data)
+        data_path = args.data
         map_path = args.map
         destination = args.output
         feature = args.X
         label = args.y
 
+    df_raw = _load_training_data(data_path)
     random_state = args.random_state
     test_size = args.test_size
     min_samples = args.min_samples
@@ -341,7 +342,7 @@ def train_model(args):
             "model_params": params,
         },
         data={
-            "source": os.path.basename(args.data),
+            "source": os.path.basename(data_path),
             "n_total": len(df_raw),
             "n_train_eval": len(X_train),
             "n_train_final": len(X),
