@@ -93,16 +93,12 @@ def _decide_best_model(mnb_grid, svc_grid, X, y, cv):
         calibrated_svc.fit(X, y)
 
         best_model = calibrated_svc
-        best_score = svc_grid.best_score_
         best_params = svc_grid.best_params_
-        print(f"Best Model: SVC ({best_score:.4f})")
     else:
         best_model = mnb_grid.best_estimator_
-        best_score = mnb_grid.best_score_
         best_params = mnb_grid.best_params_
-        print(f"Best Model: MNB ({best_score:.4f})")
 
-    return best_model, best_params, best_score
+    return best_model, best_params
 
 
 def _save_model(
@@ -146,14 +142,11 @@ def _print_classification_report(model, X_test, y_test):
     print(f"Accuracy: {accuracy:.4f}\n")
     print("Classification Report:")
     labels = sorted(y_test.unique())
-    print(
-        classification_report(
-            y_test,
-            y_pred,
-            labels=labels,
-            zero_division=0,
-        )
+    report = classification_report(
+        y_test, y_pred, labels=labels, zero_division=0, output_dict=True
     )
+    print(classification_report(y_test, y_pred, labels=labels, zero_division=0))
+    return report
 
 
 def train_model(args):
@@ -162,13 +155,13 @@ def train_model(args):
 
     feature = args.X
     label = args.y
-    random_state = args["random-state"]
-    test_size = args["test-size"]
+    random_state = args.random_state
+    test_size = args.test_size
     mapping = args.map
     destination = args.output
 
     # drop cats with sample size < 5
-    min_samples = max(args["min-samples"], math.ceil(args.cv / (1 - test_size)))
+    min_samples = max(args.min_samples, math.ceil(args.cv / (1 - test_size)))
     category_counts = df[label].value_counts()
     valid_categories = category_counts[category_counts >= min_samples].index
     df = df[df[label].isin(valid_categories)]
@@ -200,21 +193,19 @@ def train_model(args):
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
-    best_model, best_params, best_score = _decide_best_model(
-        mnb_grid, svc_grid, X, y, cv
-    )
+    best_model, best_params = _decide_best_model(mnb_grid, svc_grid, X, y, cv)
+
+    report = _print_classification_report(best_model, X_test, y_test)
 
     _save_model(
         best_model,
         destination,
         len(X_train),
         best_params,
-        best_score,
+        report["macro avg"]["f1-score"],
         version=args.version,
         mapping=mapping,
     )
-
-    _print_classification_report(best_model, X_test, y_test)
 
 
 if __name__ == "__main__":
@@ -251,7 +242,7 @@ if __name__ == "__main__":
     parser.add_argument("--test-size", type=float, default=0.2, help="Test size")
 
     parser.add_argument(
-        "-v", "--version", type=str, default="unknown", help="Set version name"
+        "-v", "--version", type=str, default="", help="Set version name"
     )
 
     parser.add_argument("--cv", type=int, default=5, help="K-Fold for CV")
