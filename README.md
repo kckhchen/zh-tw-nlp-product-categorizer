@@ -2,7 +2,7 @@
 
 This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
 
-這是一個基於 TF-IDF 以及 SVM 架構的 NLP 機器學習專案，透過自動辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
+這是一個基於 TF-IDF 以及 SVM 架構的 NLP 機器學習專案，透過辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
 
 ---
 
@@ -11,25 +11,31 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 ```text
 .
 ├── app
-│   └── main.py                        # FastAPI app
+│   └── main.py
 ├── data
-│   ├── example_training_data.csv      # example training data
-│   └── example_cat_map.csv            # example category mapping
-├── models                             # model storage
-│   └── ...
+│   ├── example_cat_map.csv             # example category map
+│   └── example_training_data.csv       # example training dataset
+├── models
+│   ├── example_categorizer.joblib      # example model 
+│   └── example_categorizer.report.json # example model report
 ├── scripts
-│   └── trainer.py                     # main training logic
-├── tests         
+│   ├── helpers
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── data.py
+│   │   └── io.py
+│   └── trainer.py                       # main training logic
+├── tests
 │   ├── conftest.py
-│   ├── test_golden.py                 # golden set testing
-│   ├── test_smoke.py                  # smoke tests
-│   └── example_golden_test_set.csv    # example golden set
-├── Dockerfile
+│   ├── example_golden_test_set.csv      # example golden test set
+│   ├── test_golden.py                   # golden set test
+│   └── test_smoke.py                    # smoke test
 ├── docker-compose.yml
-├── requirements.txt
-├── pytest.ini
+├── Dockerfile
 ├── LICENSE
-└── README.md
+├── pytest.ini
+├── README.md
+└── requirements.txt
 ```
 
 ## Quick Start
@@ -50,39 +56,47 @@ The training data should be a `.csv` including product names (features) and grou
 Then run the training script with the following flags:
 
 ```bash
-python3 scripts/trainer.py --data "your_training_data.csv" --X "feature_col_name" --y "label_col_name" --output "model.joblib"
+python3 scripts/trainer.py \
+  --data "path/to/training_data.csv" \
+  --X "feature_col_name" \
+  --y "label_col_name" \
+  --output "path/to/model.joblib"
 ```
 
-Model metadata can be found at `path/to/models/model.report.json` for future references. 
+Model metadata can be found at `path/to/model.report.json` for future references. 
 
 Other optional flags will be listed below.
 
-Alternatively, you can use the `sample_training_data.csv` in the `data/` folder to test the script. In this case, you don't need those flags as the flags are defaulted to the example data.
+Alternatively, you can use `data/example_training_data.csv` to test the script.
 
 ```bash
-python3 scripts/trainer.py --map "data/example_cat_map.csv" -v "example-v1"
+python3 scripts/trainer.py --use-example -v "example-v1"
 ```
 
 Here are all the available flags:
 
-| flag | description | default values |
+| flag | description | Required? |
 | -------- | -------- | -------- |
-| `--data` | Path to training data (`.csv`) | `"data/example_training_data.csv"` |
-| `--X` | The feature column | `"product_name"` |
-| `--y` | The label column | `"cat_id"` |
-| `--output` | The output model path (`.joblib`) | `"models/example_categorizer.joblib"` |
-| `--map` | An (optional) map (`.csv`) to convert the label (*) | `None` |
-| `--random-state` | An integer-valued random state | `100` |
-| `-v` `--version` | Version attached to the model metadata | `""` (empty string) |
-| `--test-size` | A float between `0` and `1` to determine the proportion of test data | `0.2` |
-| `--cv` | Number of folds for `GridSearchCV` | `5` |
-| `--cv-cal` | Number of folds for `CalibratedClassifierCV` | `3` |
-| `--min-samples` | Sample size threshold under which a category is dropped | `5` |
+| `--data` | Path to training data (`.csv`) | Y |
+| `--X` | The feature column | Y |
+| `--y` | The label column | Y |
+| `--output` | The output model path (`.joblib`) | Y |
+| `--map` | An map (`.csv`) to convert the label (*1) | N (default: `None`) |
+| `--random-state` | An integer-valued random state | N (default: `100`) |
+| `-v` `--version` | Version attached to the model metadata | N (default: `""`, empty string) |
+| `--test-size` | A float between `0` and `1` to determine the proportion of test data | N (default: `0.2`) |
+| `--cv` | Number of folds for `GridSearchCV` | N (default: `5`) |
+| `--cv-cal` | Number of folds for `CalibratedClassifierCV` | N (default: `3`) |
+| `--min-samples` | Sample size threshold under which a category is dropped | N (auto calculated if absent) |
+| `--n-jobs` | Number of CPUs for parallel processing | N (auto calculated if absent) |
+| `--use-example` | If present, use the example data/mapping/detination, etc. | N (default: `False`)(*2) |
 
-(*) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
+(*1) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
+
+(*2) If `--use-example` is present, `--data`, `--X`, `--y`, `--output`, and `--map` are automatically set to the example value. You can still tweak other flags to change the behavior of the trainier.
 
 ### 3. Run API Server
-You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`.
+You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`, where you can see all the paths available for use.
 
 **Option A: Local Environment**
 ```bash
@@ -108,8 +122,10 @@ Two environmental variables are available:
 | `MODEL_PATH` | Path to the predicting model. If not provided, fallback to example model. | `None` |
 | `USE_EXAMPLE_MODEL` | If `True`, the server uses the example model | `False` |
 
-You can set this up in a `.env` file when using `docker-compose`. 
->Note: When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, e.g., `/code/models/your_custom_model.joblib`
+You can either `export` the variables or set this up in a `.env` file when using `docker-compose`.
+
+> [!IMPORTANT]
+> When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, e.g., `/code/models/your_custom_model.joblib`
 
 ## API Usage
 
@@ -154,7 +170,9 @@ To ensure the model's reliability before deployment, this project implements a G
 You can run the test suite using the internal default data or provide your own .csv test set:
 ```bash
 # Run with your custom test set and threshold
-pytest --test "your_test_set.csv" --map "your_cat_map.csv" --threshold 0.85 -v -s
+pytest --test "path/to/golden_set.csv" \
+  --map "path/to/cat_map.csv" \
+  --threshold 0.85 -v -s
 
 # Run with an example golden test set
 pytest --use-example -v -s
