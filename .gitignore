@@ -9,3 +9,5 @@ data/*.csv
 !data/example_*.csv
 
 .env
+
+.pytest*/
