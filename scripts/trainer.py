@@ -314,41 +314,41 @@ if __name__ == "__main__":
         default="data/example_training_data.csv",
         help="Path to training data (csv)",
     )
-
     parser.add_argument(
         "--X", type=str, default="product_name", help="Feature column for training"
     )
-
     parser.add_argument(
         "--y", type=str, default="cat_id", help="Label column for training"
     )
-
     parser.add_argument(
         "--map", type=str, required=False, help="Path to mapping csv (optional)"
     )
-
     parser.add_argument(
         "--output",
         type=str,
         default="models/example_categorizer.joblib",
         help="Path to store the trained model",
     )
-
     parser.add_argument("--random-state", type=int, default=100, help="Random state")
-
     parser.add_argument("--test-size", type=float, default=0.2, help="Test size")
-
     parser.add_argument(
         "-v", "--version", type=str, default="", help="Set version name"
     )
-
-    parser.add_argument("--cv", type=int, default=5, help="K-Fold for CV")
-
     parser.add_argument(
-        "--cv-cal", type=int, default=3, help="K-Fold for SVC CalibrationCV"
+        "--cv", type=int, default=5, help="Folds for hyperparameter grid search"
     )
-
-    parser.add_argument("--min-samples", type=int, default=5, help="Category threshold")
+    parser.add_argument(
+        "--cv_cal",
+        type=int,
+        default=3,
+        help="Folds for probability calibration (sigmoid needs few)",
+    )
+    parser.add_argument(
+        "--min_samples",
+        type=int,
+        default=None,
+        help="Drop classes below this count (auto-derived if omitted)",
+    )
 
     args = parser.parse_args()
 
