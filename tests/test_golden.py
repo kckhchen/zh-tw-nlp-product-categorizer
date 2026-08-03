@@ -1,13 +1,13 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 client = TestClient(app)
 
-THRESHOLD = 0.85
 
-
-def test_top3_hit_rate(golden_data):
+@pytest.mark.model_quality
+def test_top3_hit_rate(golden_data, threshold):
     hits = 0
     total = len(golden_data)
     failed_cases = []
@@ -36,7 +36,6 @@ def test_top3_hit_rate(golden_data):
             )
 
     hit_rate = hits / total
-    threshold = THRESHOLD
 
     print(f"Total: {total} | Hits: {hits} | Failed: {len(failed_cases)}")
     print(f"Hit Rate: {hit_rate * 100:.2f}% (Threshold: {threshold * 100}%)")
