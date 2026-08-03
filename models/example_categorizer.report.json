@@ -1,0 +1,40 @@
+{
+  "version": "example-v1",
+  "model_kind": "svc",
+  "trained_at": "2026-08-03T07:34:57.624092+00:00",
+  "config": {
+    "cv": 5,
+    "calibration_cv": 3,
+    "min_samples": null,
+    "test_size": 0.2,
+    "random_state": 100,
+    "feature_col": "product_name",
+    "label_col": "cat_id",
+    "model_params": {
+      "clf__C": 10.0,
+      "tfidf__char__analyzer": "char_wb",
+      "tfidf__char__min_df": 3,
+      "tfidf__char__ngram_range": [
+        1,
+        3
+      ]
+    },
+    "sklearn_version": "1.7.2",
+    "python_version": "3.10.14"
+  },
+  "data": {
+    "source": "example_training_data.csv",
+    "n_total": 250,
+    "n_train_eval": 200,
+    "n_train_final": 250,
+    "n_test": 50,
+    "n_classes": 10,
+    "dropped_classes": 0
+  },
+  "metrics": {
+    "selection_f1_macro": 0.8612121212121213,
+    "test_f1_macro": 0.9171717171717171,
+    "test_accuracy": 0.92,
+    "train_f1_macro": 1.0
+  }
+}
