@@ -14,7 +14,7 @@ from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
 from helpers.config import get_resolved_args
-from helpers.data import load_category_map, drop_small_categories
+from helpers.data import load_category_map, drop_small_categories, count_features
 from helpers.io import build_meta, save_model
 
 logging.basicConfig(
@@ -225,6 +225,8 @@ def train_model(data_path, map_path, destination, version, config):
             f"final refit anomaly: {train_f1:.4f} vs {eval_train_f1:.4f}"
         )
 
+    n_features, feature_breakdown = count_features(final_model)
+
     meta = build_meta(
         version=version,
         config=config,
@@ -240,6 +242,8 @@ def train_model(data_path, map_path, destination, version, config):
             "n_test": len(X_test),
             "n_classes": int(y.nunique()),
             "dropped_classes": dropped,
+            "n_features": n_features,
+            "feature_breakdown": feature_breakdown,
         },
         metrics={
             "selection_f1_macro": sel_score,

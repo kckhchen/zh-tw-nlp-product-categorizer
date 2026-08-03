@@ -1,5 +1,6 @@
 import pandas as pd
 import logging
+from sklearn.pipeline import Pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -25,3 +26,21 @@ def drop_small_categories(df, label, min_samples):
     result_df = df[df[label].isin(valid_categories)]
 
     return result_df, dropped
+
+
+def _get_base_pipeline(model):
+    if isinstance(model, Pipeline):
+        return model
+    if hasattr(model, "calibrated_classifiers_"):
+        return model.calibrated_classifiers_[0].estimator
+    raise TypeError(f"unexpected model type: {type(model).__name__}")
+
+
+def count_features(model, step="tfidf"):
+    vec = _get_base_pipeline(model).named_steps[step]
+    total = int(vec.transform(["x"]).shape[1])
+    if hasattr(vec, "transformer_list"):
+        breakdown = {n: len(v.vocabulary_) for n, v in vec.transformer_list}
+    else:
+        breakdown = {step: len(vec.vocabulary_)}
+    return total, breakdown
