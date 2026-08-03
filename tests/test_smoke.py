@@ -21,3 +21,12 @@ def test_api_contract():
 def test_golden_ids_are_valid(golden_data, cat_map):
     unknown = [(n, i) for n, i in golden_data if i not in cat_map]
     assert not unknown, f"unknown cat_id in golden set: {unknown}"
+
+
+def test_api_rejects_bad_input():
+    assert client.post("/api/v1/predict", json={}).status_code == 422
+    assert client.post("/api/v1/predict", json={"product_name": ""}).status_code == 422
+    assert (
+        client.post("/api/v1/predict", json={"product_name": "x" * 500}).status_code
+        == 422
+    )
