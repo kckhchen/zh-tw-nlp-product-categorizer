@@ -53,6 +53,8 @@ Then run the training script with the following flags:
 python3 scripts/trainer.py --data "your_training_data.csv" --X "feature_col_name" --y "label_col_name" --output "model.joblib"
 ```
 
+Model metadata can be found at `path/to/models/model.report.json` for future references. 
+
 Other optional flags will be listed below.
 
 Alternatively, you can use the `sample_training_data.csv` in the `data/` folder to test the script. In this case, you don't need those flags as the flags are defaulted to the example data.
@@ -73,7 +75,8 @@ Here are all the available flags:
 | `--random-state` | An integer-valued random state | `100` |
 | `-v` `--version` | Version attached to the model metadata | `""` (empty string) |
 | `--test-size` | A float between `0` and `1` to determine the proportion of test data | `0.2` |
-| `--cv` | Number of folds for cross-validation | `5` |
+| `--cv` | Number of folds for `GridSearchCV` | `5` |
+| `--cv-cal` | Number of folds for `CalibratedClassifierCV` | `3` |
 | `--min-samples` | Sample size threshold under which a category is dropped | `5` |
 
 (*) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
@@ -128,17 +131,17 @@ curl -X 'POST' \
     {
       "id": "1814",
       "category": "鍵盤與滑鼠",
-      "probability": 0.65
+      "probability": 0.87
     },
     {
       "id": "2310",
       "category": "零食和飲料",
-      "probability": 0.06
+      "probability": 0.03
     },
     {
       "id": "1817",
       "category": "戶外園藝用品",
-      "probability": 0.06
+      "probability": 0.03
     }
   ],
   "model_version": "example-v1"
@@ -151,10 +154,10 @@ To ensure the model's reliability before deployment, this project implements a G
 You can run the test suite using the internal default data or provide your own .csv test set:
 ```bash
 # Run with your custom test set and threshold
-python -m pytest tests/ --test "your_test_set.csv" --map "your_cat_map.csv" --threshold 0.85 -v -s
+pytest --test "your_test_set.csv" --map "your_cat_map.csv" --threshold 0.85 -v -s
 
 # Run with an example golden test set
-python -m pytest tests/ --use-example -v -s
+pytest --use-example -v -s
 ```
 
 
@@ -184,6 +187,9 @@ GridSearchCV is used to tune the following hyperparameters:
 | **TF-IDF** | `min_df` | `[1, 3]` |
 | **TF-IDF (char)** | `analyzer` | `["char", "char_wb"]` |
 
+### Full-Data Refit
+
+Before the final model is packaged and stored, it goes through a final re-trianing on all the data provided to achieve best quality. **Please remeber to hold out data for individual testing and golden set testing.**
 
 ## Training Data
 
