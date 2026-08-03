@@ -28,6 +28,6 @@ jobs:
       - name: Run Core Tests
         run: pytest tests/ --use-example -v -m "not model_quality"
 
-      - name: 🎯 Run Model Quality (Golden Set)
+      - name: Run Model Quality (Golden Set)
         run: pytest tests/ --use-example -v -m model_quality
         continue-on-error: true
