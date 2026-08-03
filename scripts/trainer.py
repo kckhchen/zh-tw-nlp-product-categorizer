@@ -12,6 +12,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.model_selection import GridSearchCV
 from sklearn.utils.class_weight import compute_sample_weight
+from sklearn.base import clone
 
 
 def _load_training_data(path):
@@ -93,12 +94,16 @@ def _decide_best_model(mnb_grid, svc_grid, X, y, cv):
         calibrated_svc.fit(X, y)
 
         best_model = calibrated_svc
+        best_score = svc_grid.best_score_
         best_params = svc_grid.best_params_
+        print(f"Best Model: SVC ({best_score:.4f})")
     else:
         best_model = mnb_grid.best_estimator_
+        best_score = mnb_grid.best_score_
         best_params = mnb_grid.best_params_
+        print(f"Best Model: MNB ({best_score:.4f})")
 
-    return best_model, best_params
+    return best_model, best_params, best_score
 
 
 def _save_model(
@@ -193,16 +198,25 @@ def train_model(args):
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
-    best_model, best_params = _decide_best_model(mnb_grid, svc_grid, X, y, cv)
+    best_model, best_params, best_score = _decide_best_model(
+        mnb_grid, svc_grid, X, y, cv
+    )
 
     report = _print_classification_report(best_model, X_test, y_test)
 
+    final_model = clone(best_model).fit(X, y)
+
     _save_model(
-        best_model,
+        final_model,
         destination,
         len(X_train),
         best_params,
-        report["macro avg"]["f1-score"],
+        best_score={
+            "cv_f1_macro_selection": best_score,
+            "test_f1_macro": report["macro avg"]["f1-score"],
+            "test_accuracy": report["accuracy"],
+            "test_size": len(X_test),
+        },
         version=args.version,
         mapping=mapping,
     )
