@@ -2,10 +2,14 @@ import os
 import joblib
 import numpy as np
 import logging
+import sklearn
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated, List
+from datetime import datetime, timezone
+
+MODEL_LOADED_AT = datetime.now(timezone.utc).isoformat()
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 
 logging.basicConfig(
@@ -74,6 +78,40 @@ class BatchRequest(BaseModel):
 class BatchPredictResponse(BaseModel):
     results: List[BatchResultItem]
     model_version: str
+
+
+@app.get("/health", tags=["System"])
+def liveness():
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["System"])
+def readiness(response: Response):
+    checks = {}
+
+    try:
+        probs = pipeline.predict_proba(["羅技滑鼠"])[0]
+        checks["inference"] = {"ok": True, "n_classes": len(probs)}
+    except Exception as e:
+        checks["inference"] = {"ok": False, "error": type(e).__name__}
+
+    trained_with = model_meta.get("config", {}).get("sklearn_version")
+    checks["sklearn"] = {
+        "ok": trained_with == sklearn.__version__,
+        "trained": trained_with,
+        "running": sklearn.__version__,
+    }
+
+    healthy = all(c["ok"] for c in checks.values())
+    if not healthy:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+    return {
+        "status": "ready" if healthy else "degraded",
+        "model_version": model_meta.get("version"),
+        "loaded_at": MODEL_LOADED_AT,
+        "checks": checks,
+    }
 
 
 @app.get("/api/v1/model/info", tags=["System"])
