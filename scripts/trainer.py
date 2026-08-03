@@ -44,7 +44,7 @@ def _train_mnb_grid(X_train, y_train, vectorizer, cv, n_jobs):
         estimator=mnb_pipeline,
         param_grid=mnb_param_grid,
         cv=cv,
-        n_jobs=-n_jobs,
+        n_jobs=n_jobs,
         scoring="f1_macro",
     )
     mnb_grid.fit(X_train, y_train, clf__sample_weight=sample_weight)
@@ -172,7 +172,7 @@ def train_model(data_path, map_path, destination, version, config):
 
     tfidf = FeatureUnion(
         [
-            ("char", TfidfVectorizer(sublinear_tf=True)),
+            ("char", TfidfVectorizer(analyzer="char", sublinear_tf=True)),
             (
                 "word",
                 TfidfVectorizer(
@@ -221,7 +221,9 @@ def train_model(data_path, map_path, destination, version, config):
         "Sanity — final train f1: %.4f | eval train f1: %.4f", train_f1, eval_train_f1
     )
     if train_f1 < eval_train_f1 - 0.05:
-        raise RuntimeError("final refit anomaly: %.4f vs %.4f", train_f1, eval_train_f1)
+        raise RuntimeError(
+            f"final refit anomaly: {train_f1:.4f} vs {eval_train_f1:.4f}"
+        )
 
     meta = build_meta(
         version=version,
