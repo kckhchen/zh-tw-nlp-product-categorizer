@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_args(parser, args):
-    conditional_args = ["data", "X", "y", "map", "output"]
+    conditional_args = ["data", "X", "y", "output"]
 
     if args.use_example:
         provided_forbidden_args = [
@@ -62,6 +62,77 @@ def _resolve_n_jobs(requested):
     return max(1, available - 1)
 
 
+def _resolve_min_samples(cv, cv_cal, test_size):
+    required = math.ceil(max(cv, cv_cal) / (1 - test_size))
+    if args.min_samples is None:
+        min_samples = required
+        min_samples_source = "auto"
+    else:
+        if args.min_samples < required:
+            raise ValueError(
+                f"--min_samples={args.min_samples} too low:"
+                f"cv={cv}, calibration_cv={cv_cal}, test_size={test_size} "
+                f"At least {required} data points per category required."
+            )
+        min_samples = args.min_samples
+        min_samples_source = "explicit"
+
+    return min_samples, min_samples_source
+
+
+def _check_paths(data_path, map_path, destination):
+    out = {}
+    if not Path(data_path).exists():
+        raise FileNotFoundError(f"--data does not exist: {data_path}")
+
+    if map_path and not Path(map_path).exists():
+        raise FileNotFoundError(f"--map does not exist: {map_path}")
+
+    if Path(destination).exists():
+        logger.warning(
+            "Current output path exists: %s. Existing model will be overwritten.",
+            destination,
+        )
+
+
+def _resolve_args(args):
+    if args.use_example:
+        data_path = EX_DATA_PATH
+        map_path = EX_CAT_MAP_PATH
+        destination = EX_OUTPUT
+        feature = EX_X
+        label = EX_Y
+    else:
+        data_path = args.data
+        map_path = args.map
+        destination = args.output
+        feature = args.X
+        label = args.y
+
+    _check_paths(data_path, map_path, destination)
+    min_samples, min_samples_source = _resolve_min_samples(
+        args.cv, args.cv_cal, args.test_size
+    )
+    n_jobs = _resolve_n_jobs(args.n_jobs)
+
+    return (
+        data_path,
+        map_path,
+        destination,
+        {
+            "cv": args.cv,
+            "calibration_cv": args.cv_cal,
+            "test_size": args.test_size,
+            "random_state": args.random_state,
+            "n_jobs": n_jobs,
+            "min_samples": min_samples,
+            "min_samples_source": min_samples_source,
+            "feature_col": feature,
+            "label_col": label,
+        },
+    )
+
+
 def _load_training_data(path):
     try:
         df = pd.read_csv(path)
@@ -85,12 +156,6 @@ def _load_category_map(path=None):
 def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
     required = math.ceil(max(cv, cv_cal) / (1 - test_size))
     min_samples = min_samples if min_samples is not None else required
-
-    if min_samples < required:
-        raise ValueError(
-            f"--min_samples={min_samples} too low：cv={cv}, calibration_cv={cv_cal}, "
-            f"test_size={test_size} requires {required} data points per category to do Stratified K-Fold."
-        )
 
     category_counts = df[label].value_counts()
     valid_categories = category_counts[category_counts >= min_samples].index
@@ -191,16 +256,16 @@ def _fit(est, kind, X, y):
     return est.fit(X, y)
 
 
-def _build_meta(*, version, kind, config, data, metrics):
+def _build_meta(*, version, config, model_info, data, metrics):
     return {
         "version": version,
-        "model_kind": kind,
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "config": {
             **config,
             "sklearn_version": sklearn.__version__,
             "python_version": platform.python_version(),
         },
+        "model_info": model_info,
         "data": data,
         "metrics": metrics,
     }
@@ -253,34 +318,36 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
 
 def train_model(args):
 
-    if args.use_example:
-        data_path = EX_DATA_PATH
-        map_path = EX_CAT_MAP_PATH
-        destination = EX_OUTPUT
-        feature = EX_X
-        label = EX_Y
-    else:
-        data_path = args.data
-        map_path = args.map
-        destination = args.output
-        feature = args.X
-        label = args.y
+    data_path, map_path, destination, config = _resolve_args(args)
+    logger.info(
+        "Paths and configs:\n\n"
+        + "Training Data: %s\n"
+        + "Model Destination: %s\n"
+        + "Mapping: %s\n"
+        + "Config:: %s\n",
+        data_path,
+        destination,
+        map_path,
+        json.dumps(config, indent=2),
+    )
 
     df_raw = _load_training_data(data_path)
-    random_state = args.random_state
-    test_size = args.test_size
-    min_samples = args.min_samples
-    cv = args.cv
-    cv_cal = args.cv_cal
-    n_jobs = _resolve_n_jobs(args.n_jobs)
+    random_state = config["random_state"]
+    test_size = config["test_size"]
+    min_samples = config["min_samples"]
+    cv = config["cv"]
+    cv_cal = config["calibration_cv"]
+    n_jobs = config["n_jobs"]
+    feature_col = config["feature_col"]
+    label_col = config["label_col"]
 
     mapping = _load_category_map(map_path)
 
     df, dropped = _drop_small_categories(
-        df_raw, label, min_samples, cv, cv_cal, test_size
+        df_raw, label_col, min_samples, cv, cv_cal, test_size
     )
-    X = df[feature]
-    y = df[label]
+    X = df[feature_col]
+    y = df[label_col]
 
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state, stratify=y
@@ -343,15 +410,9 @@ def train_model(args):
 
     meta = _build_meta(
         version=args.version,
-        kind=kind,
-        config={
-            "cv": cv,
-            "calibration_cv": cv_cal,
-            "min_samples": min_samples,
-            "test_size": test_size,
-            "random_state": random_state,
-            "feature_col": feature,
-            "label_col": label,
+        config=config,
+        model_info={
+            "kind": kind,
             "model_params": params,
         },
         data={
