@@ -2,6 +2,7 @@ import joblib
 import pandas as pd
 import argparse
 import math
+import json
 from datetime import datetime, timezone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, classification_report
@@ -25,6 +26,14 @@ def _load_training_data(path):
     except Exception as e:
         print(f"Unexpected Error: {e}")
         raise
+
+
+def _load_category_map(path=None):
+    if path:
+        df = pd.read_csv(path, dtype=str)
+        mapping = dict(zip(df.iloc[:, 0], df.iloc[:, 1]))
+        return mapping
+    return None
 
 
 def _train_mnb_grid(X_train, y_train, vectorizer, cv):
@@ -111,7 +120,7 @@ def _save_model(
     destination,
     train_size,
     best_params,
-    best_score,
+    best_scores,
     version,
     mapping=None,
 ):
@@ -123,34 +132,46 @@ def _save_model(
             "trained_at": datetime.now(timezone.utc).isoformat(),
             "n_train": train_size,
             "best_params": best_params,
-            "cv_f1_macro": best_score,
+            "best_scores": best_scores,
         },
     }
 
     if mapping:
-
-        def load_category_map(path):
-            df = pd.read_csv(path, dtype=str)
-            mapping = dict(zip(df.iloc[:, 0], df.iloc[:, 1]))
-            return mapping
-
-        model_package["mapping"] = load_category_map(mapping)
+        model_package["mapping"] = mapping
 
     joblib.dump(model_package, destination)
     print(f"Model saved to {destination}.")
+    model_info = model_package.copy()
+    model_info.pop("pipeline", None)
+    print(f"Model details: {json.dumps(model_info, ensure_ascii=False, indent=2)}")
 
 
-def _print_classification_report(model, X_test, y_test):
+def _print_classification_report(model, X_test, y_test, mapping=None):
 
     y_pred = model.predict(X_test)
     accuracy = accuracy_score(y_test, y_pred)
     print(f"Accuracy: {accuracy:.4f}\n")
     print("Classification Report:")
     labels = sorted(y_test.unique())
+    if mapping:
+        target_names = [
+            f"{label} - {mapping.get(str(label), 'unknown')}" for label in labels
+        ]
+    else:
+        target_names = None
     report = classification_report(
-        y_test, y_pred, labels=labels, zero_division=0, output_dict=True
+        y_test,
+        y_pred,
+        labels=labels,
+        target_names=target_names,
+        zero_division=0,
+        output_dict=True,
     )
-    print(classification_report(y_test, y_pred, labels=labels, zero_division=0))
+    print(
+        classification_report(
+            y_test, y_pred, labels=labels, target_names=target_names, zero_division=0
+        )
+    )
     return report
 
 
@@ -202,7 +223,9 @@ def train_model(args):
         mnb_grid, svc_grid, X, y, cv
     )
 
-    report = _print_classification_report(best_model, X_test, y_test)
+    mapping = _load_category_map(mapping)
+
+    report = _print_classification_report(best_model, X_test, y_test, mapping=mapping)
 
     final_model = clone(best_model).fit(X, y)
 
@@ -211,7 +234,7 @@ def train_model(args):
         destination,
         len(X_train),
         best_params,
-        best_score={
+        best_scores={
             "cv_f1_macro_selection": best_score,
             "test_f1_macro": report["macro avg"]["f1-score"],
             "test_accuracy": report["accuracy"],
