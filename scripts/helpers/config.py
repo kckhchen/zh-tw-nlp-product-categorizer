@@ -14,17 +14,16 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_args(parser, args):
-    conditional_args = ["data", "X", "y", "output", "map"]
+    required_args = ["data", "X", "y", "output"]
+    example_args = required_args + ["map"]
 
     if args.use_example:
-        provided_forbidden_args = [
-            arg for arg in conditional_args if getattr(args, arg) is not None
-        ]
-        if provided_forbidden_args:
-            flags = ", ".join([f"--{arg}" for arg in provided_forbidden_args])
+        provided = [arg for arg in example_args if getattr(args, arg) is not None]
+        if provided:
+            flags = ", ".join([f"--{arg}" for arg in provided])
             parser.error(f"flag --use-example cannot be used with : {flags}")
     else:
-        missing_args = [arg for arg in conditional_args if getattr(args, arg) is None]
+        missing_args = [arg for arg in required_args if getattr(args, arg) is None]
         if missing_args:
             flags = ", ".join([f"--{arg}" for arg in missing_args])
             parser.error(
