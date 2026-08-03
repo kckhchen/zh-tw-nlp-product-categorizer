@@ -5,8 +5,8 @@ import math
 import json
 from datetime import datetime, timezone
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import accuracy_score, classification_report
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.model_selection import train_test_split, cross_val_score
 from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -99,20 +99,30 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv):
     return svc_grid
 
 
-def _build_best_estimator(mnb_grid, svc_grid):
-    print("MNB Best:", mnb_grid.best_params_, mnb_grid.best_score_)
-    print("SVC Best:", svc_grid.best_params_, svc_grid.best_score_)
+def _build_mnb(mnb_grid):
+    return clone(mnb_grid.best_estimator_), mnb_grid.best_params_
 
-    if svc_grid.best_score_ >= mnb_grid.best_score_:
-        base = clone(svc_grid.best_estimator_)
-        est = CalibratedClassifierCV(estimator=base, cv=5)
-        return est, "svc", svc_grid.best_params_, svc_grid.best_score_
+
+def _build_svc(svc_grid, cv_cal):
+    base = clone(svc_grid.best_estimator_)
     return (
-        clone(mnb_grid.best_estimator_),
-        "mnb",
-        mnb_grid.best_params_,
-        mnb_grid.best_score_,
+        CalibratedClassifierCV(estimator=base, cv=cv_cal, ensemble=False),
+        svc_grid.best_params_,
     )
+
+
+def _cv_score(est, kind, X, y, cv):
+    if kind == "mnb":
+        sample_weight = compute_sample_weight("balanced", y)
+        return cross_val_score(
+            est,
+            X,
+            y,
+            cv=cv,
+            scoring="f1_macro",
+            params={"clf__sample_weight": sample_weight},
+        ).mean()
+    return cross_val_score(est, X, y, cv=cv, scoring="f1_macro").mean()
 
 
 def _fit(est, kind, X, y):
@@ -126,6 +136,8 @@ def _save_model(
     model,
     destination,
     train_size,
+    final_size,
+    kind,
     best_params,
     best_scores,
     version,
@@ -137,7 +149,9 @@ def _save_model(
         "meta": {
             "version": version,
             "trained_at": datetime.now(timezone.utc).isoformat(),
-            "n_train": train_size,
+            "n_train_eval": train_size,
+            "n_train_final": final_size,
+            "kind": kind,
             "best_params": best_params,
             "best_scores": best_scores,
         },
@@ -156,8 +170,6 @@ def _save_model(
 def _print_classification_report(model, X_test, y_test, mapping=None):
 
     y_pred = model.predict(X_test)
-    accuracy = accuracy_score(y_test, y_pred)
-    print(f"Accuracy: {accuracy:.4f}\n")
     print("Classification Report:")
     labels = sorted(y_test.unique())
     if mapping:
@@ -193,6 +205,7 @@ def train_model(args):
     destination = args.output
     min_samples = args.min_samples
     cv = args.cv
+    cv_cal = args.cv_cal
     mapping = args.map
     mapping = _load_category_map(mapping)
 
@@ -222,20 +235,47 @@ def train_model(args):
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
-    est, kind, best_params, sel_score = _build_best_estimator(mnb_grid, svc_grid)
+    mnb_est, mnb_params = _build_mnb(mnb_grid)
+    svc_est, svc_params = _build_svc(svc_grid, cv_cal)
+
+    mnb_score = mnb_grid.best_score_
+    svc_score = _cv_score(clone(svc_est), "svc", X_train, y_train, cv)
+
+    est, kind, params, sel_score = (
+        (svc_est, "svc", svc_params, svc_score)
+        if svc_score >= mnb_score
+        else (mnb_est, "mnb", mnb_params, mnb_score)
+    )
 
     # train eval model for score reporting
     eval_model = _fit(clone(est), kind, X_train, y_train)
-    report = _print_classification_report(eval_model, X_test, y_test)
+    report = _print_classification_report(eval_model, X_test, y_test, mapping=mapping)
 
     # train final model with all data
     final_model = _fit(clone(est), kind, X, y)
+
+    # without held-out set, final model sanity check
+    assert list(final_model.classes_) == sorted(
+        y.unique().astype(type(final_model.classes_[0]))
+    ), "final model category mismatch"
+
+    train_f1 = f1_score(y, final_model.predict(X), average="macro")
+    eval_train_f1 = f1_score(y_train, eval_model.predict(X_train), average="macro")
+    print(
+        f"Sanity — final train f1: {train_f1:.4f} | eval train f1: {eval_train_f1:.4f}"
+    )
+    if train_f1 < eval_train_f1 - 0.05:
+        raise RuntimeError(
+            f"final refit anomaly: {train_f1:.4f} vs {eval_train_f1:.4f}"
+        )
 
     _save_model(
         final_model,
         destination,
         len(X_train),
-        best_params,
+        len(X),
+        kind,
+        params,
         best_scores={
             "cv_f1_macro_selection": sel_score,
             "test_f1_macro": report["macro avg"]["f1-score"],
@@ -285,6 +325,10 @@ if __name__ == "__main__":
     )
 
     parser.add_argument("--cv", type=int, default=5, help="K-Fold for CV")
+
+    parser.add_argument(
+        "--cv-cal", type=int, default=3, help="K-Fold for SVC CalibrationCV"
+    )
 
     parser.add_argument("--min-samples", type=int, default=5, help="Category threshold")
 
