@@ -36,6 +36,15 @@ def _load_category_map(path=None):
     return None
 
 
+def _drop_small_categories(df, label, min_samples, cv, test_size):
+    lb = max(min_samples, math.ceil(cv / (1 - test_size)))
+    category_counts = df[label].value_counts()
+    valid_categories = category_counts[category_counts >= lb].index
+    result_df = df[df[label].isin(valid_categories)]
+
+    return result_df
+
+
 def _train_mnb_grid(X_train, y_train, vectorizer, cv):
 
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
@@ -90,29 +99,27 @@ def _train_svc_grid(X_train, y_train, vectorizer, random_state, cv):
     return svc_grid
 
 
-def _decide_best_model(mnb_grid, svc_grid, X, y, cv):
-    print("MNB Best Params:", mnb_grid.best_params_)
-    print("MNB Best F1 Score:", mnb_grid.best_score_)
-    print("SVC Best Params:", svc_grid.best_params_)
-    print("SVC Best F1 Score:", svc_grid.best_score_)
+def _build_best_estimator(mnb_grid, svc_grid):
+    print("MNB Best:", mnb_grid.best_params_, mnb_grid.best_score_)
+    print("SVC Best:", svc_grid.best_params_, svc_grid.best_score_)
 
     if svc_grid.best_score_ >= mnb_grid.best_score_:
-        # if svc is the better model, calibrated so that it outputs probs
-        best_svc = svc_grid.best_estimator_
-        calibrated_svc = CalibratedClassifierCV(estimator=best_svc, cv=cv)
-        calibrated_svc.fit(X, y)
+        base = clone(svc_grid.best_estimator_)
+        est = CalibratedClassifierCV(estimator=base, cv=5)
+        return est, "svc", svc_grid.best_params_, svc_grid.best_score_
+    return (
+        clone(mnb_grid.best_estimator_),
+        "mnb",
+        mnb_grid.best_params_,
+        mnb_grid.best_score_,
+    )
 
-        best_model = calibrated_svc
-        best_score = svc_grid.best_score_
-        best_params = svc_grid.best_params_
-        print(f"Best Model: SVC ({best_score:.4f})")
-    else:
-        best_model = mnb_grid.best_estimator_
-        best_score = mnb_grid.best_score_
-        best_params = mnb_grid.best_params_
-        print(f"Best Model: MNB ({best_score:.4f})")
 
-    return best_model, best_params, best_score
+def _fit(est, kind, X, y):
+    if kind == "mnb":
+        sw = compute_sample_weight(class_weight="balanced", y=y)
+        return est.fit(X, y, clf__sample_weight=sw)
+    return est.fit(X, y)
 
 
 def _save_model(
@@ -183,19 +190,16 @@ def train_model(args):
     label = args.y
     random_state = args.random_state
     test_size = args.test_size
-    mapping = args.map
     destination = args.output
+    min_samples = args.min_samples
+    cv = args.cv
+    mapping = args.map
+    mapping = _load_category_map(mapping)
 
-    # drop cats with sample size < 5
-    min_samples = max(args.min_samples, math.ceil(args.cv / (1 - test_size)))
-    category_counts = df[label].value_counts()
-    valid_categories = category_counts[category_counts >= min_samples].index
-    df = df[df[label].isin(valid_categories)]
-
+    df = _drop_small_categories(df, label, min_samples, cv, test_size)
     X = df[feature]
     y = df[label]
 
-    # train-test split
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
@@ -215,19 +219,17 @@ def train_model(args):
         ]
     )
 
-    cv = args.cv
     mnb_grid = _train_mnb_grid(X_train, y_train, tfidf, cv)
     svc_grid = _train_svc_grid(X_train, y_train, tfidf, random_state, cv)
 
-    best_model, best_params, best_score = _decide_best_model(
-        mnb_grid, svc_grid, X, y, cv
-    )
+    est, kind, best_params, sel_score = _build_best_estimator(mnb_grid, svc_grid)
 
-    mapping = _load_category_map(mapping)
+    # train eval model for score reporting
+    eval_model = _fit(clone(est), kind, X_train, y_train)
+    report = _print_classification_report(eval_model, X_test, y_test)
 
-    report = _print_classification_report(best_model, X_test, y_test, mapping=mapping)
-
-    final_model = clone(best_model).fit(X, y)
+    # train final model with all data
+    final_model = _fit(clone(est), kind, X, y)
 
     _save_model(
         final_model,
@@ -235,7 +237,7 @@ def train_model(args):
         len(X_train),
         best_params,
         best_scores={
-            "cv_f1_macro_selection": best_score,
+            "cv_f1_macro_selection": sel_score,
             "test_f1_macro": report["macro avg"]["f1-score"],
             "test_accuracy": report["accuracy"],
             "test_size": len(X_test),
