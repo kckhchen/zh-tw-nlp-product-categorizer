@@ -52,10 +52,15 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     model_path = config.getoption("--model-path")
+    use_example = config.getoption("--use-example")
+
+    if model_path and use_example:
+        raise pytest.UsageError("--model-path cannot be used with --use-example.")
+
     if model_path:
         os.environ["MODEL_PATH"] = model_path
 
-    if config.getoption("--use-example"):
+    if use_example:
         os.environ["USE_EXAMPLE_MODEL"] = "true"
 
 
