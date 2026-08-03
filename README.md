@@ -11,13 +11,12 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 ```text
 .
 ├── app
-│   └── main.py
+│   └── main.py                         # FastAPI app
 ├── data
 │   ├── example_cat_map.csv             # example category map
 │   └── example_training_data.csv       # example training dataset
-├── models
-│   ├── example_categorizer.joblib      # example model 
-│   └── example_categorizer.report.json # example model report
+├── models                              # model storage
+│   └── ...
 ├── scripts
 │   ├── helpers
 │   │   ├── __init__.py
@@ -38,7 +37,23 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 └── requirements.txt
 ```
 
-## Quick Start
+## Project Demo
+
+Ensure Docker is installed and running on your machine, then simply run:
+```bash
+# clone the repo
+git clone https://github.com/kckhchen/zh-tw-nlp-product-categorizer.git
+
+# cd to the repo dir
+cd zh-tw-nlp-product-categorizer
+
+# run Docker
+docker-compose up -d --build
+```
+
+This will have the example model and API set up at `localhost:8000`. You can check out `localhost:8000/docs` for interactive API. 
+
+## End-to-End Guide
 
 ### 1. Set up Environment
 ```bash
@@ -102,10 +117,22 @@ You can run the API server using either a local Python environment or Docker. On
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+Prefix the command with environmental variables `MODEL_PATH=path/to/model.joblib` to use custom models.
 
-**Option B: Docker Compose (Recommended)**
+**Option B: Docker Compose**
 
-Ensure Docker is installed and running, then start the service in the background:
+Copy and edit the `.env` file to set up your environment variables:
+```bash
+cp .example.env .env
+```
+Three environmental variables are available:
+| variable | description | default values |
+| -------- | -------- | -------- |
+| `MODEL_DIR` | Path to the model directory on the machine. | `None` |
+| `MODEL_PATH` | Path to the predicting model (inside Docker). | `None` |
+| `USE_EXAMPLE_MODEL` | If `True`, overwrites model path and use example model. | `False` |
+
+Then, ensure Docker is installed and running, then start the service in the background:
 
 ```bash
 docker-compose up -d --build
@@ -116,16 +143,10 @@ To stop the Docker service:
 docker-compose down
 ```
 
-Two environmental variables are available:
-| variable | description | default values |
-| -------- | -------- | -------- |
-| `MODEL_PATH` | Path to the predicting model. If not provided, fallback to example model. | `None` |
-| `USE_EXAMPLE_MODEL` | If `True`, the server uses the example model | `False` |
-
-You can either `export` the variables or set this up in a `.env` file when using `docker-compose`.
+Also, this `Dockerfile` will have the example model baked in so you don't have to train a separate example model.
 
 > [!IMPORTANT]
-> When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, e.g., `/code/models/your_custom_model.joblib`
+> When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, which is defaulted to `/models/custom_model.joblib`
 
 ## API Usage
 
@@ -147,20 +168,20 @@ curl -X 'POST' \
     {
       "id": "1814",
       "category": "鍵盤與滑鼠",
-      "probability": 0.87
+      "probability": 0.8690318147202295
     },
     {
       "id": "2310",
       "category": "零食和飲料",
-      "probability": 0.03
+      "probability": 0.03390267426429417
     },
     {
       "id": "1817",
       "category": "戶外園藝用品",
-      "probability": 0.03
+      "probability": 0.03184721139880785
     }
   ],
-  "model_version": "example-v1"
+  "model_version": "docker-build"
 }
 ```
 
@@ -211,7 +232,7 @@ Before the final model is packaged and stored, it goes through a final re-triani
 
 ## Training Data
 
-This project can accommodate all kinds of data, depending on the user's purposes, as long as the data fits the structure mentioned in the Quick Start section.
+This project can accommodate all kinds of data, depending on the user's purposes, as long as the data fits the structure mentioned in the section above.
 
 ### Performance on Internal Dataset
 Although the training data is kept private, the pipeline was benchmarked on our internal dataset (a second-hand e-commerce marketplace dataset) of ~24,000 records across 84 categories. The final model (Calibrated `LinearSVC`) achieved a Macro F1-score of ~0.72, demonstrating its robustness in handling imbalanced, mixed-language e-commerce text data.
