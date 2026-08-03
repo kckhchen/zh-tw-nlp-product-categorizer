@@ -133,18 +133,6 @@ def _resolve_args(args):
     )
 
 
-def _load_training_data(path):
-    try:
-        df = pd.read_csv(path)
-        return df
-    except FileNotFoundError as e:
-        logger.error(f"Traininig data not found: {path}")
-        raise
-    except Exception as e:
-        logger.error(f"Unexpected Error: {e}")
-        raise
-
-
 def _load_category_map(path=None):
     if path:
         df = pd.read_csv(path, dtype=str)
@@ -331,7 +319,7 @@ def train_model(args):
         json.dumps(config, indent=2),
     )
 
-    df_raw = _load_training_data(data_path)
+    df_raw = pd.read_csv(data_path)
     random_state = config["random_state"]
     test_size = config["test_size"]
     min_samples = config["min_samples"]
