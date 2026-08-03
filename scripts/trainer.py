@@ -149,8 +149,11 @@ def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
     valid_categories = category_counts[category_counts >= min_samples].index
     dropped = len(category_counts) - len(valid_categories)
     logger.info(
-        f"min_samples={min_samples} (auto={args.min_samples is None}), "
-        f"dropped {dropped}/{len(category_counts)} classes"
+        "min_samples=%d (auto=%s), " + "dropped %d/%d classes",
+        min_samples,
+        args.min_samples is None,
+        dropped,
+        len(category_counts),
     )
     result_df = df[df[label].isin(valid_categories)]
 
@@ -275,7 +278,7 @@ def _save_model(model, destination, meta, mapping=None):
     dest.with_suffix(".report.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
-    logger.info(f"Model saved to {dest} ({dest.stat().st_size / 1024:.1f} KB)")
+    logger.info("Model saved to %s (%.1f KB)", dest, dest.stat().st_size / 1024)
 
 
 def _print_classification_report(model, X_test, y_test, mapping=None):
@@ -389,12 +392,10 @@ def train_model(args):
     train_f1 = f1_score(y, final_model.predict(X), average="macro")
     eval_train_f1 = f1_score(y_train, eval_model.predict(X_train), average="macro")
     logger.info(
-        f"Sanity — final train f1: {train_f1:.4f} | eval train f1: {eval_train_f1:.4f}"
+        "Sanity — final train f1: %.4f | eval train f1: %.4f", train_f1, eval_train_f1
     )
     if train_f1 < eval_train_f1 - 0.05:
-        raise RuntimeError(
-            f"final refit anomaly: {train_f1:.4f} vs {eval_train_f1:.4f}"
-        )
+        raise RuntimeError("final refit anomaly: %.4f vs %.4f", train_f1, eval_train_f1)
 
     meta = _build_meta(
         version=args.version,
