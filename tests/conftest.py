@@ -2,6 +2,30 @@ import pytest
 import csv
 import os
 
+EXAMPLE_SET = "tests/example_golden_test_set.csv"
+EXAMPLE_CAT_MAP = "data/example_cat_map.csv"
+
+
+def _read_golden_set(file_path):
+    with open(file_path, "r", encoding="utf-8") as f:
+        cases = []
+        reader = csv.reader(f)
+        next(reader, None)
+        for row in reader:
+            if len(row) >= 2:
+                cases.append((row[0], row[1]))
+    return cases
+
+
+def _read_cat_ids(file_path):
+    cat_ids = []
+    with open(file_path, "r", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)
+        for row in reader:
+            cat_ids.append(row[0])
+    return cat_ids
+
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -16,6 +40,14 @@ def pytest_addoption(parser):
         action="store_true",
         help="Use example model (example_categorizer.joblib)",
     )
+    parser.addoption("--map", action="store", help="Optional category map (csv)")
+    parser.addoption(
+        "--threshold",
+        action="store",
+        type=float,
+        default=0.85,
+        help="Threshold for golden set test",
+    )
 
 
 def pytest_configure(config):
@@ -29,26 +61,42 @@ def pytest_configure(config):
 
 @pytest.fixture
 def golden_data(request):
-    DEFAULT_GOLDEN = [
-        ("Logitech 羅技 G304 無線電競滑鼠", "1814"),
-        ("Nike Air Force 1 全白 休閒鞋 男", "1214"),
-        ("Apple iPhone 15 Pro Max 256G", "1113"),
-        ("潘海利根香水", "1717"),
-        ("Nintendo Switch 二代", "1410"),
-    ]
 
     file_path = request.config.getoption("--test")
+    use_example = request.config.getoption("--use-example")
 
     if file_path and os.path.exists(file_path):
         print(f"\n Tested on custom golden set: {file_path}")
-        external_cases = []
-        with open(file_path, "r", encoding="utf-8") as f:
-            reader = csv.reader(f)
-            next(reader, None)
-            for row in reader:
-                if len(row) >= 2:
-                    external_cases.append((row[0], row[1]))
-        return external_cases
+        return _read_golden_set(file_path)
 
-    print("\n Tested against default golden set")
-    return DEFAULT_GOLDEN
+    if use_example:
+        print(f"\n Tested on example golden set: {EXAMPLE_SET}")
+        return _read_golden_set(EXAMPLE_SET)
+
+    else:
+        print("No golden set selected or invalid path. Test skipped.")
+        pytest.skip()
+
+
+@pytest.fixture
+def cat_map(request):
+
+    file_path = request.config.getoption("--map")
+    use_example = request.config.getoption("--use-example")
+
+    if file_path and os.path.exists(file_path):
+        print(f"\n Tested on custom mapping: {file_path}")
+        return _read_cat_ids(file_path)
+
+    if use_example:
+        print(f"\n Tested on example mapping: {EXAMPLE_CAT_MAP}")
+        return _read_cat_ids(EXAMPLE_CAT_MAP)
+
+    else:
+        print("No cat map selected or invalide path. Test skipped")
+        pytest.skip()
+
+
+@pytest.fixture
+def threshold(request):
+    return request.config.getoption("--threshold")
