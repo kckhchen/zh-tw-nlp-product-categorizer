@@ -1,16 +1,9 @@
 import os
-import joblib
 import pandas as pd
-import argparse
-import math
 import json
-import platform
-from datetime import datetime, timezone
-import sklearn
 import logging
-from pathlib import Path
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.metrics import classification_report, f1_score
 from sklearn.model_selection import train_test_split, cross_val_score
 from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.svm import LinearSVC
@@ -20,144 +13,14 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
-EX_DATA_PATH = "data/example_training_data.csv"
-EX_CAT_MAP_PATH = "data/example_cat_map.csv"
-EX_OUTPUT = "models/example_categorizer.joblib"
-EX_X = "product_name"
-EX_Y = "cat_id"
-
+from helpers.config import get_resolved_args
+from helpers.data import load_category_map, drop_small_categories
+from helpers.io import build_meta, save_model
 
 logging.basicConfig(
     level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
 )
 logger = logging.getLogger(__name__)
-
-
-def _validate_args(parser, args):
-    conditional_args = ["data", "X", "y", "output"]
-
-    if args.use_example:
-        provided_forbidden_args = [
-            arg for arg in conditional_args if getattr(args, arg) is not None
-        ]
-        if provided_forbidden_args:
-            flags = ", ".join([f"--{arg}" for arg in provided_forbidden_args])
-            parser.error(f"flag --use-example cannot be used with : {flags}")
-    else:
-        missing_args = [arg for arg in conditional_args if getattr(args, arg) is None]
-        if missing_args:
-            flags = ", ".join([f"--{arg}" for arg in missing_args])
-            parser.error(
-                f"These flags are required unless --use-example is present: {flags}"
-            )
-
-
-def _resolve_n_jobs(requested):
-    if requested is not None and requested != -1:
-        return requested
-    try:
-        available = len(os.sched_getaffinity(0))
-    except AttributeError:
-        available = os.cpu_count() or 1
-    return max(1, available - 1)
-
-
-def _resolve_min_samples(cv, cv_cal, test_size):
-    required = math.ceil(max(cv, cv_cal) / (1 - test_size))
-    if args.min_samples is None:
-        min_samples = required
-        min_samples_source = "auto"
-    else:
-        if args.min_samples < required:
-            raise ValueError(
-                f"--min_samples={args.min_samples} too low:"
-                f"cv={cv}, calibration_cv={cv_cal}, test_size={test_size} "
-                f"At least {required} data points per category required."
-            )
-        min_samples = args.min_samples
-        min_samples_source = "explicit"
-
-    return min_samples, min_samples_source
-
-
-def _check_paths(data_path, map_path, destination):
-    out = {}
-    if not Path(data_path).exists():
-        raise FileNotFoundError(f"--data does not exist: {data_path}")
-
-    if map_path and not Path(map_path).exists():
-        raise FileNotFoundError(f"--map does not exist: {map_path}")
-
-    if Path(destination).exists():
-        logger.warning(
-            "Current output path exists: %s. Existing model will be overwritten.",
-            destination,
-        )
-
-
-def _resolve_args(args):
-    if args.use_example:
-        data_path = EX_DATA_PATH
-        map_path = EX_CAT_MAP_PATH
-        destination = EX_OUTPUT
-        feature = EX_X
-        label = EX_Y
-    else:
-        data_path = args.data
-        map_path = args.map
-        destination = args.output
-        feature = args.X
-        label = args.y
-
-    _check_paths(data_path, map_path, destination)
-    min_samples, min_samples_source = _resolve_min_samples(
-        args.cv, args.cv_cal, args.test_size
-    )
-    n_jobs = _resolve_n_jobs(args.n_jobs)
-
-    return (
-        data_path,
-        map_path,
-        destination,
-        {
-            "cv": args.cv,
-            "calibration_cv": args.cv_cal,
-            "test_size": args.test_size,
-            "random_state": args.random_state,
-            "n_jobs": n_jobs,
-            "min_samples": min_samples,
-            "min_samples_source": min_samples_source,
-            "feature_col": feature,
-            "label_col": label,
-        },
-    )
-
-
-def _load_category_map(path=None):
-    if path:
-        df = pd.read_csv(path, dtype=str)
-        mapping = dict(zip(df.iloc[:, 0], df.iloc[:, 1]))
-        return mapping
-    return None
-
-
-def _drop_small_categories(df, label, min_samples, cv, cv_cal, test_size):
-    required = math.ceil(max(cv, cv_cal) / (1 - test_size))
-    min_samples = min_samples if min_samples is not None else required
-
-    category_counts = df[label].value_counts()
-    valid_categories = category_counts[category_counts >= min_samples].index
-    dropped = len(category_counts) - len(valid_categories)
-    logger.info(
-        "min_samples=%d (auto=%s), " + "dropped %d/%d classes",
-        min_samples,
-        args.min_samples is None,
-        dropped,
-        len(category_counts),
-    )
-    result_df = df[df[label].isin(valid_categories)]
-
-    return result_df, dropped
 
 
 def _train_mnb_grid(X_train, y_train, vectorizer, cv, n_jobs):
@@ -247,40 +110,6 @@ def _fit(est, kind, X, y):
     return est.fit(X, y)
 
 
-def _build_meta(*, version, config, model_info, data, metrics):
-    return {
-        "version": version,
-        "trained_at": datetime.now(timezone.utc).isoformat(),
-        "config": {
-            **config,
-            "sklearn_version": sklearn.__version__,
-            "python_version": platform.python_version(),
-        },
-        "model_info": model_info,
-        "data": data,
-        "metrics": metrics,
-    }
-
-
-def _save_model(model, destination, meta, mapping=None):
-
-    dest = Path(destination)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
-    package = {"pipeline": model, "meta": meta}
-    if mapping:
-        package["mapping"] = mapping
-
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    joblib.dump(package, tmp)
-    tmp.replace(dest)
-
-    dest.with_suffix(".report.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
-    )
-    logger.info("Model saved to %s (%.1f KB)", dest, dest.stat().st_size / 1024)
-
-
 def _print_classification_report(model, X_test, y_test, mapping=None):
 
     y_pred = model.predict(X_test)
@@ -307,15 +136,14 @@ def _print_classification_report(model, X_test, y_test, mapping=None):
     return report
 
 
-def train_model(args):
+def train_model(data_path, map_path, destination, version, config):
 
-    data_path, map_path, destination, config = _resolve_args(args)
     logger.info(
         "Paths and configs:\n\n"
         + "Training Data: %s\n"
         + "Model Destination: %s\n"
         + "Mapping: %s\n"
-        + "Config:: %s\n",
+        + "Config: %s\n",
         data_path,
         destination,
         map_path,
@@ -332,11 +160,9 @@ def train_model(args):
     feature_col = config["feature_col"]
     label_col = config["label_col"]
 
-    mapping = _load_category_map(map_path)
+    mapping = load_category_map(map_path)
 
-    df, dropped = _drop_small_categories(
-        df_raw, label_col, min_samples, cv, cv_cal, test_size
-    )
+    df, dropped = drop_small_categories(df_raw, label_col, min_samples)
     X = df[feature_col]
     y = df[label_col]
 
@@ -397,8 +223,8 @@ def train_model(args):
     if train_f1 < eval_train_f1 - 0.05:
         raise RuntimeError("final refit anomaly: %.4f vs %.4f", train_f1, eval_train_f1)
 
-    meta = _build_meta(
-        version=args.version,
+    meta = build_meta(
+        version=version,
         config=config,
         model_info={
             "kind": kind,
@@ -421,59 +247,11 @@ def train_model(args):
         },
     )
 
-    _save_model(
-        final_model,
-        destination,
-        meta,
-        mapping=_load_category_map(args.map) if args.map else None,
-    )
+    save_model(final_model, destination, meta, mapping=mapping)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="E-commerce NLP Categorizer Trainer")
 
-    parser.add_argument("--data", type=str, help="Path to training data (csv)")
-    parser.add_argument("--X", type=str, help="Feature column for training")
-    parser.add_argument("--y", type=str, help="Label column for training")
-    parser.add_argument("--map", type=str, help="Path to mapping csv")
-    parser.add_argument("--output", type=str, help="Path to store the trained model")
+    data_path, map_path, destination, version, config = get_resolved_args()
 
-    parser.add_argument(
-        "--use-example",
-        action="store_true",
-        help="Use example data to train model",
-    )
-
-    parser.add_argument("--random-state", type=int, default=100, help="Random state")
-    parser.add_argument("--test-size", type=float, default=0.2, help="Test size")
-    parser.add_argument(
-        "-v", "--version", type=str, default="", help="Set version name"
-    )
-    parser.add_argument(
-        "--cv", type=int, default=5, help="Folds for hyperparameter grid search"
-    )
-    parser.add_argument(
-        "--cv-cal",
-        type=int,
-        default=3,
-        help="Folds for probability calibration (sigmoid needs few)",
-    )
-    parser.add_argument(
-        "--min-samples",
-        type=int,
-        default=None,
-        help="Drop classes below this count (auto-derived if omitted)",
-    )
-    parser.add_argument(
-        "--n-jobs",
-        type=int,
-        default=None,
-        help="Parallel jobs (default: auto, cpu_affinity-1). "
-        "Use 1 for deterministic timing, -1 for auto.",
-    )
-
-    args = parser.parse_args()
-
-    _validate_args(parser, args)
-
-    train_model(args)
+    train_model(data_path, map_path, destination, version, config)
