@@ -27,6 +27,12 @@ if custom_model_path and not use_example:
 else:
     model_path = DEFAULT_MODEL_DIR / "example_categorizer.joblib"
 
+if custom_model_path and not use_example and not model_path.exists():
+    raise FileNotFoundError(
+        f"MODEL_PATH model doesn't exist: {model_path}。"
+        f"To use the example model, remove MODEL_PATH or set USE_EXAMPLE_MODEL=true"
+    )
+
 if not model_path.exists():
     fallback_path = DEFAULT_MODEL_DIR / "example_categorizer.joblib"
     logger.warning("Warning: Cannot find %s", model_path)
