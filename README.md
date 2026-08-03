@@ -16,7 +16,7 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 │   ├── example_cat_map.csv             # example category map
 │   └── example_training_data.csv       # example training dataset
 ├── models                              # model storage
-│   └── ...
+│   └── .gitkeep                        # models are build artifacts, not tracked
 ├── scripts
 │   ├── helpers
 │   │   ├── __init__.py
@@ -29,12 +29,17 @@ This is an end-to-end NLP machine learning project. It trains a highly efficient
 │   ├── example_golden_test_set.csv      # example golden test set
 │   ├── test_golden.py                   # golden set test
 │   └── test_smoke.py                    # smoke test
+├── .github/workflows/ci.yml
 ├── docker-compose.yml
 ├── Dockerfile
+├── .dockerignore
+├── .gitignore
 ├── LICENSE
 ├── pytest.ini
 ├── README.md
-└── requirements.txt
+├── .env.example
+├── requirements.txt
+└── requirements-dev.txt
 ```
 
 ## Project Demo
@@ -48,7 +53,7 @@ git clone https://github.com/kckhchen/zh-tw-nlp-product-categorizer.git
 cd zh-tw-nlp-product-categorizer
 
 # run Docker
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
 This will have the example model and API set up at `localhost:8000`. You can check out `localhost:8000/docs` for interactive API. 
@@ -96,57 +101,62 @@ Here are all the available flags:
 | `--X` | The feature column | Y |
 | `--y` | The label column | Y |
 | `--output` | The output model path (`.joblib`) | Y |
-| `--map` | An map (`.csv`) to convert the label (*1) | N (default: `None`) |
+| `--map` | A map (`.csv`) to convert the label (*1) | N (default: `None`) |
 | `--random-state` | An integer-valued random state | N (default: `100`) |
 | `-v` `--version` | Version attached to the model metadata | N (default: `""`, empty string) |
 | `--test-size` | A float between `0` and `1` to determine the proportion of test data | N (default: `0.2`) |
 | `--cv` | Number of folds for `GridSearchCV` | N (default: `5`) |
 | `--cv-cal` | Number of folds for `CalibratedClassifierCV` | N (default: `3`) |
-| `--min-samples` | Sample size threshold under which a category is dropped | N (auto calculated if absent) |
+| `--min-samples` | Sample size threshold under which a category is dropped | N (auto calculated(*3) if absent) |
 | `--n-jobs` | Number of CPUs for parallel processing | N (auto calculated if absent) |
-| `--use-example` | If present, use the example data/mapping/detination, etc. | N (default: `False`)(*2) |
+| `--use-example` | If present, use the example data/mapping/destination, etc. | N (default: `False`)(*2) |
 
 (*1) The map has to be a .csv file (with a header row) where the first column contains the original label IDs, and the second column contains the corresponding human-readable category names. The reason behind this is that category labels in the training data are typically unreadable numeric IDs (e.g., `1010`) meant for the system. This map translates them into readable strings for the API output.
 
-(*2) If `--use-example` is present, `--data`, `--X`, `--y`, `--output`, and `--map` are automatically set to the example value. You can still tweak other flags to change the behavior of the trainier.
+(*2) If `--use-example` is present, `--data`, `--X`, `--y`, `--output`, and `--map` are automatically set to the example value and **are not required anymore**. You can still tweak other flags to change the behavior of the trainer.
+
+(*3) Auto-derived as `ceil(max(cv, cv_cal) / (1 - test_size))` to guarantee `StratifiedKFold` can split every class. Categories below this threshold are dropped — check the `dropped_classes` field in the report JSON.
 
 ### 3. Run API Server
 You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`, where you can see all the paths available for use.
 
 **Option A: Local Environment**
 ```bash
+# If you trained to a custom path in Step 2:
+MODEL_PATH=path/to/model.joblib uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# If you used --use-example in Step 2, no prefix needed:
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-Prefix the command with environmental variables `MODEL_PATH=path/to/model.joblib` to use custom models.
 
 **Option B: Docker Compose**
 
 Copy and edit the `.env` file to set up your environment variables:
 ```bash
-cp .example.env .env
+cp .env.example .env
 ```
 Three environmental variables are available:
 | variable | description | default values |
 | -------- | -------- | -------- |
-| `MODEL_DIR` | Path to the model directory on the machine. | `None` |
-| `MODEL_PATH` | Path to the predicting model (inside Docker). | `None` |
+| `MODEL_DIR` | Path to the model directory on the machine. | `./models` |
+| `MODEL_PATH` | Path to the predicting model (inside Docker). | falls back to the baked-in example model |
 | `USE_EXAMPLE_MODEL` | If `True`, overwrites model path and use example model. | `False` |
 
 Then, ensure Docker is installed and running, then start the service in the background:
 
 ```bash
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
 To stop the Docker service:
 ```bash
-docker-compose down
+docker compose down
 ```
 
 Also, this `Dockerfile` will have the example model baked in so you don't have to train a separate example model.
 
 > [!IMPORTANT]
-> When using Docker, ensure the `MODEL_PATH` points to the directory inside the container, which is defaulted to `/models/custom_model.joblib`
+> When using Docker, `MODEL_PATH` must be the file path **inside the container**. `MODEL_DIR` on the host is mounted to `/models`, so a model at `${MODEL_DIR}/my_model.joblib` is referenced as `MODEL_PATH=/models/my_model.joblib`. If `MODEL_PATH` is unset, the example model baked into the image is used.
 
 ## API Usage
 
@@ -186,16 +196,24 @@ curl -X 'POST' \
 ```
 
 ## Testing
-To ensure the model's reliability before deployment, this project implements a Golden Set Testing and a Smoke Testing mechanism using `pytest`. The golden set test evaluates whether the API can correctly return the expected category within its Top-3 predictions. The smoke test evaluates whether the API responses correctly and if the ids in the test set and the map line up.
+To ensure the model's reliability before deployment, this project implements a Golden Set Testing and a Smoke Testing mechanism using `pytest`. The golden set test evaluates whether the API can correctly return the expected category within its Top-3 predictions. The smoke test evaluates whether the API responses correctly and whether the IDs align.
 
-You can run the test suite using the internal default data or provide your own .csv test set:
+You can run the test suite using the internal default data or provide your own .csv test set. First, install the requirements for testing:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+Then run either of the following commands:
 ```bash
 # Run with your custom test set and threshold
 pytest --test "path/to/golden_set.csv" \
   --map "path/to/cat_map.csv" \
+  --model-path "path/to/model.joblib" \
   --threshold 0.85 -v -s
 
 # Run with an example golden test set
+# (need to train the example model first)
 pytest --use-example -v -s
 ```
 
@@ -212,7 +230,7 @@ The TF-IDF model used in this project involves a `FeatureUnion` of two separate 
 
 This project trains the model with `Multinomial Naive Bayes (MNB)` / Calibrated `LinearSVC`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
 
-If SVC is the superior model, the winning `LinearSVC` model with parameter combination is later trained with a `CalibratedClassifierCV` again to output guesses with probabilities for practical uses.
+The winning `LinearSVC` configuration is wrapped in `CalibratedClassifierCV` before the final comparison, so the score used for model selection reflects the calibrated model that will actually be shipped — not the uncalibrated one.
 
 ### Hyperparameter Tuning
 GridSearchCV is used to tune the following hyperparameters:
@@ -222,13 +240,13 @@ GridSearchCV is used to tune the following hyperparameters:
 | **MNB** | `alpha` | `[0.1, 0.5, 1.0]` |
 | **MNB** | `fit_prior` | `[True, False]` |
 | **LinearSVC** | `C` | `[0.1, 1.0, 10.0]` |
-| **TF-IDF** | `ngram_range` | `[(1, 3), (2, 4)]` |
-| **TF-IDF** | `min_df` | `[1, 3]` |
+| **TF-IDF (char)** | `ngram_range` | `[(1, 3), (2, 4)]` |
+| **TF-IDF (char)** | `min_df` | `[1, 3]` |
 | **TF-IDF (char)** | `analyzer` | `["char", "char_wb"]` |
 
 ### Full-Data Refit
 
-Before the final model is packaged and stored, it goes through a final re-trianing on all the data provided to achieve best quality. **Please remeber to hold out data for individual testing and golden set testing.**
+Before the final model is packaged and stored, it goes through a final re-training on all the data provided to achieve best quality. **Please remember to hold out data for individual testing and golden set testing.**
 
 ## Training Data
 
