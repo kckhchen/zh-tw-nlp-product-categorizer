@@ -51,7 +51,7 @@ ProductName = Annotated[
 
 
 class ProductRequest(BaseModel):
-    product_name: str = ProductName
+    product_name: ProductName
 
 
 class PredictionItem(BaseModel):
