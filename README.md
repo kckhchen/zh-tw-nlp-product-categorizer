@@ -248,11 +248,18 @@ GridSearchCV is used to tune the following hyperparameters:
 
 Before the final model is packaged and stored, it goes through a final re-training on all the data provided to achieve best quality. **Please remember to hold out data for individual testing and golden set testing.**
 
-## Training Data
+## Miscellanea
+
+### Confidence & Abstention
+
+The API returns raw probabilities without applying any confidence threshold. Out-of-domain inputs will still receive a top-3 prediction, potentially with low probabilities. Threshold policy is intentionally left to the calling service, since the acceptable confidence level depends on the downstream use case.
+
+### Training Data
 
 This project can accommodate all kinds of data, depending on the user's purposes, as long as the data fits the structure mentioned in the section above.
 
 ### Performance on Internal Dataset
 Although the training data is kept private, the pipeline was benchmarked on our internal dataset (a second-hand e-commerce marketplace dataset) of ~24,000 records across 84 categories. The final model (Calibrated `LinearSVC`) achieved a Macro F1-score of ~0.72, demonstrating its robustness in handling imbalanced, mixed-language e-commerce text data.
 
+### Example Dataset
 The example dataset is synthetic (LLM-generated) and released under the same MIT license. The internal benchmark dataset is proprietary and not included.
