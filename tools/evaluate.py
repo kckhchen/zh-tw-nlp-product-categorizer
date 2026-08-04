@@ -193,7 +193,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--test",
         type=Path,
-        default=ROOT / "tests/example_golden_test_set.csv",
+        default=ROOT / "data/example_test_set.csv",
         help="Path to golden dataset",
     )
     parser.add_argument(
