@@ -4,8 +4,7 @@ scripts/*
 
 models/*
 
-data/*.json
-data/*.csv
+data/*
 !data/example_*.csv
 
 .env
