@@ -53,7 +53,7 @@ model_meta = model_package["meta"]
 classes = pipeline.classes_
 
 ProductName = Annotated[
-    str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)
+    str, StringConstraints(min_length=1, max_length=300, strip_whitespace=True)
 ]
 
 
