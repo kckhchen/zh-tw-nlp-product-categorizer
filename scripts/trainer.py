@@ -1,7 +1,7 @@
-import os
 import pandas as pd
 import json
 import logging
+from pathlib import Path
 from joblib import effective_n_jobs
 from typing import Any, cast
 from sklearn.calibration import CalibratedClassifierCV
@@ -142,7 +142,9 @@ def _print_classification_report(model, X_test, y_test, mapping=None) -> dict[st
     return report
 
 
-def train_model(data_path, map_path, destination, version, config):
+def train_model(
+    data_path: Path, map_path: Path, destination: Path, version: str, config: dict
+):
 
     logger.info(
         "Paths and configs:\n\n"
@@ -240,7 +242,7 @@ def train_model(data_path, map_path, destination, version, config):
             "model_params": str(params),
         },
         data={
-            "source": os.path.basename(data_path),
+            "source": data_path.name,
             "sha256": file_sha256(data_path)[:16],
             "n_total": len(df_raw),
             "n_train_eval": len(X_train),

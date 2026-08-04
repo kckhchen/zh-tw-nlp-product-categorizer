@@ -25,18 +25,19 @@ def build_meta(*, version, config, model_info, data, metrics):
 
 
 def save_model(model, destination, meta, mapping=None):
-    dest = Path(destination)
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
 
     package = {"pipeline": model, "meta": meta}
     if mapping:
         package["mapping"] = mapping
 
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    tmp = destination.with_suffix(destination.suffix + ".tmp")
     joblib.dump(package, tmp)
-    tmp.replace(dest)
+    tmp.replace(destination)
 
-    dest.with_suffix(".report.json").write_text(
+    destination.with_suffix(".report.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
-    logger.info("Model saved to %s (%.1f KB)", dest, dest.stat().st_size / 1024)
+    logger.info(
+        "Model saved to %s (%.1f KB)", destination, destination.stat().st_size / 1024
+    )

@@ -60,13 +60,13 @@ def _resolve_min_samples(requested_ms, cv, cv_cal, test_size):
 
 
 def _check_paths(data_path, map_path, destination):
-    if not Path(data_path).exists():
+    if not data_path.exists():
         raise FileNotFoundError(f"--data does not exist: {data_path}")
 
-    if map_path and not Path(map_path).exists():
+    if map_path and not map_path.exists():
         raise FileNotFoundError(f"--map does not exist: {map_path}")
 
-    if Path(destination).exists():
+    if destination.exists():
         logger.warning(
             "Current output path exists: %s. Existing model will be overwritten.",
             destination,
@@ -86,6 +86,12 @@ def _resolve_args(args):
         destination = args.output
         feature = args.X
         label = args.y
+
+    data_path, map_path, destination = (
+        Path(data_path),
+        Path(map_path),
+        Path(destination),
+    )
 
     _check_paths(data_path, map_path, destination)
     min_samples, min_samples_source = _resolve_min_samples(
