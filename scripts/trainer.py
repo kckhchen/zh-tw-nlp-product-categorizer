@@ -3,7 +3,6 @@ import json
 import logging
 from pathlib import Path
 from joblib import effective_n_jobs
-from typing import Any, cast
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import classification_report, f1_score
 from sklearn.model_selection import train_test_split, cross_val_score, ParameterGrid
@@ -113,33 +112,25 @@ def _fit(est, kind, X, y):
     return est.fit(X, y)
 
 
-def _print_classification_report(model, X_test, y_test, mapping=None) -> dict[str, Any]:
-
+def _create_classification_report(model, X_test, y_test, mapping=None):
     y_pred = model.predict(X_test)
     labels = sorted(y_test.unique())
+
     if mapping:
-        target_names = [
-            f"{label} - {mapping.get(str(label), 'unknown')}" for label in labels
-        ]
+        target_names = [f"{l} - {mapping.get(str(l), 'unknown')}" for l in labels]
     else:
         target_names = None
-    report = cast(
-        dict[str, Any],
-        classification_report(
-            y_test,
-            y_pred,
-            labels=labels,
-            target_names=target_names,
-            zero_division=0,
-            output_dict=True,
-        ),
+
+    report_dict = classification_report(
+        y_test,
+        y_pred,
+        labels=labels,
+        target_names=target_names,
+        zero_division=0,
+        output_dict=True,
     )
 
-    pd.set_option("display.unicode.east_asian_width", True)
-    df_report = pd.DataFrame(report).T.round(4)
-    logger.info("Classification Report: \n\n" + df_report.to_string() + "\n")
-
-    return report
+    return report_dict
 
 
 def train_model(
@@ -167,7 +158,6 @@ def train_model(
     n_jobs = config["n_jobs"]
     feature_col = config["feature_col"]
     label_col = config["label_col"]
-
     mapping = load_category_map(map_path)
 
     df, dropped = drop_small_categories(df_raw, label_col, min_samples)
@@ -179,8 +169,8 @@ def train_model(
     )
 
     logger.info("Start training MNB/SVC models...")
-    sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 
+    sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
     mnb_grid = _train_grid(
         "mnb",
         X_train,
@@ -211,7 +201,10 @@ def train_model(
 
     # train eval model for score reporting
     eval_model = _fit(clone(est), kind, X_train, y_train)
-    report = _print_classification_report(eval_model, X_test, y_test, mapping=mapping)
+    report = _create_classification_report(eval_model, X_test, y_test, mapping=mapping)
+    pd.set_option("display.unicode.east_asian_width", True)
+    df_report = pd.DataFrame(report).T.round(4)
+    logger.info("Classification Report: \n\n" + df_report.to_string() + "\n")
 
     # train final model with all data
     logger.info("Fitting final model...")
