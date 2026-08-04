@@ -1,16 +1,40 @@
 import sys
 import os
 import argparse
+import logging
+import json
 import pandas as pd
 from pathlib import Path
 from fastapi.testclient import TestClient
 from collections import Counter
+from dataclasses import dataclass
 
 BATCH_SIZE = 100
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
-project_root = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(project_root))
+
+@dataclass(frozen=True)
+class EvalResult:
+    total: int
+    hits_1: int
+    hits_3: int
+    threshold: float
+    seen: Counter
+    missed: Counter
+    failed_cases: list
+
+    @property
+    def top1(self) -> float:
+        return self.hits_1 / self.total
+
+    @property
+    def top3(self) -> float:
+        return self.hits_3 / self.total
+
+    @property
+    def passed(self) -> bool:
+        return self.top3 >= self.threshold
 
 
 def _check_golden_set(df, feature_col, label_col):
@@ -43,31 +67,20 @@ def _predict_all(client, features, batch_size=BATCH_SIZE):
     return out
 
 
-def _print_report(model_path, test_path, total, hits_1, hits_3, threshold):
-    passed = hits_3 / total >= threshold
-    print(f"Model: {model_path.resolve()}")
-    print(f"Golden set: {test_path.resolve()} ({total} rows)")
-    print(f"Top-1 hit rate: {hits_1 / total:.3f}")
-    print(f"Top-3 hit rate: {hits_3 / total:.3f}")
-    print(f"Threshold: {threshold}")
-    print(f"Pass ? {passed}")
-    sys.exit(0 if passed else 1)
-
-
-def evaluate(test_path, model_path, threshold, feature_col, label_col):
-    os.environ["MODEL_PATH"] = str(model_path)
-    os.environ.pop("USE_EXAMPLE_MODEL", None)
-    from app.main import app
-
-    client = TestClient(app)
-    features, labels = _read_golden_set(test_path, feature_col, label_col)
-
-    results = _predict_all(client, features, BATCH_SIZE)
-    predicted_ids = [[p["id"] for p in result["predictions"]] for result in results]
-    id_to_name = {
-        p["id"]: p["category"] for result in results for p in result["predictions"]
+def _validate_results(features, labels, results):
+    if len(results) != len(features):
+        raise RuntimeError(f"expected {len(features)} results, got {len(results)}")
+    overlap = set(labels) & {
+        p for r in results for p in [x["id"] for x in r["predictions"]]
     }
+    if not overlap:
+        raise ValueError(
+            "golden set categories and model categories mismatch. Please make sure --y and cat_map align."
+        )
 
+
+def _calculate_hits(features, labels, threshold, results):
+    predicted_ids = [[p["id"] for p in result["predictions"]] for result in results]
     hits_1 = hits_3 = 0
     seen, missed = Counter(), Counter()
     failed_cases = []
@@ -77,7 +90,6 @@ def evaluate(test_path, model_path, threshold, feature_col, label_col):
 
         if label == top3[0]:
             hits_1 += 1
-
         if label in top3:
             hits_3 += 1
         else:
@@ -90,24 +102,89 @@ def evaluate(test_path, model_path, threshold, feature_col, label_col):
                 }
             )
 
-    overlap = set(labels) & {
-        p for r in results for p in [x["id"] for x in r["predictions"]]
-    }
-    if not overlap:
-        raise ValueError(
-            "golden set categories and model categories mismatch. Please make sure --y and cat_map align."
-        )
+    total = sum(seen.values())
 
-    worst = sorted(missed.items(), key=lambda kv: kv[1] / seen[kv[0]], reverse=True)[:5]
-    if len(worst) != 0:
-        print("\nWorst categories (top-3 miss rate):")
-        for cid, n_miss in worst:
+    return EvalResult(
+        total=total,
+        hits_1=hits_1,
+        hits_3=hits_3,
+        threshold=threshold,
+        seen=seen,
+        missed=missed,
+        failed_cases=failed_cases,
+    )
+
+
+def _print_report(model_path, test_path, results, r: EvalResult) -> None:
+    id_to_name = {p["id"]: p["category"] for res in results for p in res["predictions"]}
+    print()
+    print(f"Model      : {model_path.resolve()}")
+    print(
+        f"Golden set : {test_path.resolve()}  ({r.total} rows, {len(r.seen)} categories)"
+    )
+    print()
+    print(f"Top-1 hit rate : {r.top1:.1%}")
+    print(f"Top-3 hit rate : {r.top3:.1%}   (threshold {r.threshold:.1%})")
+
+    if r.missed:
+        print()
+        print("Worst categories by top-3 miss rate:")
+        # tie breakers: miss rate -> miss count -> cid
+        worst = sorted(
+            r.missed,
+            key=lambda c: (-r.missed[c] / r.seen[c], -r.missed[c], c),
+        )[:5]
+        for cid in worst:
+            rate = r.missed[cid] / r.seen[cid]
             print(
-                f"  {cid} {id_to_name.get(cid, '?'):16s} {n_miss/seen[cid]:.2f}  ({n_miss}/{seen[cid]} missed)"
+                f"  {cid:>6}  {id_to_name.get(cid, '?'):<16} {rate:>6.1%}  ({r.missed[cid]}/{r.seen[cid]})"
             )
 
-    total = sum(seen.values())
-    _print_report(model_path, test_path, total, hits_1, hits_3, threshold)
+    print()
+    print("PASS" if r.passed else "FAIL")
+
+
+def _export_result(model_path, test_path, out_path, r: EvalResult):
+    out_path.write_text(
+        json.dumps(
+            {
+                "model": str(model_path),
+                "golden_set": str(test_path),
+                "total": r.total,
+                "top1": r.top1,
+                "top3": r.top3,
+                "passed": r.passed,
+                "per_category": {
+                    c: {"seen": r.seen[c], "missed": r.missed[c]} for c in r.seen
+                },
+                "failed_cases": r.failed_cases,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
+def evaluate(test_path, model_path, threshold, feature_col, label_col, out_path):
+    os.environ["MODEL_PATH"] = str(model_path)
+    os.environ.pop("USE_EXAMPLE_MODEL", None)
+    from app.main import app
+
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+
+    client = TestClient(app)
+    features, labels = _read_golden_set(test_path, feature_col, label_col)
+    results = _predict_all(client, features, BATCH_SIZE)
+    _validate_results(features, labels, results)
+
+    eval_result = _calculate_hits(features, labels, threshold, results)
+    _print_report(model_path, test_path, results, eval_result)
+
+    if out_path:
+        _export_result(model_path, test_path, out_path, eval_result)
+
+    sys.exit(0 if eval_result.passed else 1)
 
 
 if __name__ == "__main__":
@@ -115,13 +192,13 @@ if __name__ == "__main__":
 
     parser.add_argument(
         "--test",
-        type=str,
+        type=Path,
         default=ROOT / "tests/example_golden_test_set.csv",
         help="Path to golden dataset",
     )
     parser.add_argument(
         "--model",
-        type=str,
+        type=Path,
         default=ROOT / "models/example_categorizer.joblib",
         help="Path to model",
     )
@@ -132,7 +209,10 @@ if __name__ == "__main__":
 
     parser.add_argument("--X", type=str, default="product_name", help="feature col")
     parser.add_argument("--y", type=str, default="cat_id", help="label col")
+    parser.add_argument(
+        "--out", type=Path, default=None, help="Path for exported json report"
+    )
 
     args = parser.parse_args()
 
-    evaluate(args.test, args.model, args.threshold, args.X, args.y)
+    evaluate(args.test, args.model, args.threshold, args.X, args.y, args.out)
