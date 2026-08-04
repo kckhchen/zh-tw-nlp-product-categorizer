@@ -202,7 +202,7 @@ def train_model(
     ]
     est, kind, params, sel_score = max(models, key=lambda x: x[-1])
     logger.info(
-        "Winnig Model: %s | Best Params: %s | Best F1: %.4f", kind, params, sel_score
+        "Winning Model: %s | Best Params: %s | Best F1: %.4f", kind, params, sel_score
     )
 
     # train eval model for score reporting
