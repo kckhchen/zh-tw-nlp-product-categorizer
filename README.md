@@ -187,7 +187,7 @@ The evaluation script implements `sys.exit(1)` when the test fails (`hit_rate < 
 Available flags:
 | flag | description | default |
 | -------- | -------- | -------- |
-| `--test` | Path to the golden test set (`.csv`) | `tests/example_golden_test_set.csv` |
+| `--test` | Path to the golden test set (`.csv`) | `data/example_test_set.csv` |
 | `--model` | Path to the model for test (`.joblib`) | `data/example_categorizer.joblib` |
 | `--X` | The feature column | `product_name` |
 | `--y` | The label column | `cat_id` |
