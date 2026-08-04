@@ -1,5 +1,6 @@
 import pandas as pd
 import logging
+import hashlib
 from sklearn.pipeline import Pipeline
 
 logger = logging.getLogger(__name__)
@@ -44,3 +45,11 @@ def count_features(model, step="tfidf"):
     else:
         breakdown = {step: len(vec.vocabulary_)}
     return total, breakdown
+
+
+def file_sha256(path):
+    hash = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            hash.update(chunk)
+    return hash.hexdigest()

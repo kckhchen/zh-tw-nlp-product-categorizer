@@ -16,7 +16,12 @@ from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
 from helpers.config import get_resolved_args
-from helpers.data import load_category_map, drop_small_categories, count_features
+from helpers.data import (
+    load_category_map,
+    drop_small_categories,
+    count_features,
+    file_sha256,
+)
 from helpers.io import build_meta, save_model
 
 logging.basicConfig(
@@ -236,6 +241,7 @@ def train_model(data_path, map_path, destination, version, config):
         },
         data={
             "source": os.path.basename(data_path),
+            "sha256": file_sha256(data_path)[:16],
             "n_total": len(df_raw),
             "n_train_eval": len(X_train),
             "n_train_final": len(X),
