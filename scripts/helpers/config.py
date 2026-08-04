@@ -4,9 +4,11 @@ import logging
 import argparse
 from pathlib import Path
 
-EX_DATA_PATH = "data/example_training_data.csv"
-EX_CAT_MAP_PATH = "data/example_cat_map.csv"
-EX_OUTPUT = "models/example_categorizer.joblib"
+BASE_DIR = Path(__file__).resolve().parents[2]
+EX_DATA_PATH = BASE_DIR / "data" / "example_training_data.csv"
+EX_CAT_MAP_PATH = BASE_DIR / "data" / "example_cat_map.csv"
+EX_OUTPUT = BASE_DIR / "models" / "example_categorizer.joblib"
+
 EX_X = "product_name"
 EX_Y = "cat_id"
 
@@ -81,17 +83,11 @@ def _resolve_args(args):
         feature = EX_X
         label = EX_Y
     else:
-        data_path = args.data
-        map_path = args.map
-        destination = args.output
+        data_path = Path(args.data)
+        map_path = Path(args.map) if args.map else None
+        destination = Path(args.output)
         feature = args.X
         label = args.y
-
-    data_path, destination = (
-        Path(data_path),
-        Path(destination),
-    )
-    map_path = Path(map_path) if map_path else None
 
     _check_paths(data_path, map_path, destination)
     min_samples, min_samples_source = _resolve_min_samples(
