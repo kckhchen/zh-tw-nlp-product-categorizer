@@ -5,6 +5,8 @@ import pandas as pd
 from pathlib import Path
 from fastapi.testclient import TestClient
 
+BATCH_SIZE = 100
+
 project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
 
@@ -15,6 +17,19 @@ def _read_golden_set(file_path, feature_col, label_col):
     labels = df[label_col].to_list()
 
     return features, labels
+
+
+def _predict_all(client, features, batch_size=BATCH_SIZE):
+    out = []
+    for i in range(0, len(features), batch_size):
+        chunk = features[i : i + batch_size]
+        r = client.post("/api/v1/predict/batch", json={"product_names": chunk})
+        if r.status_code != 200:
+            raise RuntimeError(
+                f"batch {i}-{i+len(chunk)} failed: {r.status_code} {r.text[:300]}"
+            )
+        out.extend(r.json()["results"])
+    return out
 
 
 def _print_report(model_path, total, hits_1, hits_3, threshold):
@@ -38,18 +53,9 @@ def test_top3_hit_rate(test_path, model_path, threshold, feature_col, label_col)
     total = len(features)
     failed_cases = []
 
-    response = client.post(
-        "/api/v1/predict/batch",
-        json={"product_names": features},
-    )
+    data = _predict_all(client, features, BATCH_SIZE)
 
-    assert response.status_code == 200, f"API failed."
-
-    data = response.json()
-
-    predicted_ids = [
-        [p["id"] for p in result["predictions"]] for result in data["results"]
-    ]
+    predicted_ids = [[p["id"] for p in result["predictions"]] for result in data]
 
     for idx, label in enumerate(labels):
         label = str(label)
