@@ -4,7 +4,6 @@ import argparse
 import pandas as pd
 from pathlib import Path
 from fastapi.testclient import TestClient
-import logging
 from collections import Counter
 
 BATCH_SIZE = 100
@@ -12,10 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
-logging.basicConfig(
-    level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"
-)
-logger = logging.getLogger(__name__)
 
 
 def _check_golden_set(df, feature_col, label_col):
@@ -50,8 +45,8 @@ def _predict_all(client, features, batch_size=BATCH_SIZE):
 
 def _print_report(model_path, test_path, total, hits_1, hits_3, threshold):
     passed = hits_3 / total >= threshold
-    logger.info(f"Model: {model_path.resolve()}")
-    logger.info(f"Golden set: {test_path.resolve()} ({total} rows)")
+    print(f"Model: {model_path.resolve()}")
+    print(f"Golden set: {test_path.resolve()} ({total} rows)")
     print(f"Top-1 hit rate: {hits_1 / total:.3f}")
     print(f"Top-3 hit rate: {hits_3 / total:.3f}")
     print(f"Threshold: {threshold}")
