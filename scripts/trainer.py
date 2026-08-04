@@ -11,6 +11,7 @@ from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.model_selection import GridSearchCV
+from sklearn.linear_model import LogisticRegression
 from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.base import clone
 
@@ -70,6 +71,22 @@ def _train_grid(kind, X_train, y_train, *, random_state, cv, n_jobs, fit_params=
                 ("clf", MultinomialNB()),
             ]
         )
+    elif kind == "lr":
+        param_grid["clf__C"] = [0.1, 1.0, 10.0]
+        pipeline = Pipeline(
+            [
+                ("tfidf", tfidf),
+                (
+                    "clf",
+                    LogisticRegression(
+                        solver="saga",
+                        class_weight="balanced",
+                        max_iter=1000,
+                        random_state=random_state,
+                    ),
+                ),
+            ]
+        )
     else:
         raise NotImplementedError("Kind not supported")
 
@@ -94,8 +111,8 @@ def _train_grid(kind, X_train, y_train, *, random_state, cv, n_jobs, fit_params=
     return grid
 
 
-def _build_mnb(mnb_grid):
-    return clone(mnb_grid.best_estimator_), mnb_grid.best_params_
+def _build_mnb_lr(grid):
+    return clone(grid.best_estimator_), grid.best_params_
 
 
 def _build_svc(svc_grid, cv_cal):
@@ -186,20 +203,29 @@ def train_model(
     svc_grid = _train_grid(
         "svc", X_train, y_train, random_state=random_state, cv=cv, n_jobs=n_jobs
     )
+    lr_grid = _train_grid(
+        "lr", X_train, y_train, random_state=random_state, cv=cv, n_jobs=n_jobs
+    )
 
     logger.info("Training completed. Picking best model...")
-    mnb_est, mnb_params = _build_mnb(mnb_grid)
+    mnb_est, mnb_params = _build_mnb_lr(mnb_grid)
+    lr_est, lr_params = _build_mnb_lr(lr_grid)
     svc_est, svc_params = _build_svc(svc_grid, cv_cal)
 
     mnb_score = mnb_grid.best_score_
+    lr_score = lr_grid.best_score_
     svc_score = cross_val_score(
         clone(svc_est), X_train, y_train, cv=cv, scoring="f1_macro"
     ).mean()
 
-    est, kind, params, sel_score = (
-        (svc_est, "svc", svc_params, svc_score)
-        if svc_score >= mnb_score
-        else (mnb_est, "mnb", mnb_params, mnb_score)
+    models = [
+        (svc_est, "svc", svc_params, svc_score),
+        (mnb_est, "mnb", mnb_params, mnb_score),
+        (lr_est, "lr", lr_params, lr_score),
+    ]
+    est, kind, params, sel_score = max(models, key=lambda x: x[-1])
+    logger.info(
+        "Winnig Model: %s | Best Params: %s | Best F1: %.4f", kind, params, sel_score
     )
 
     # train eval model for score reporting
