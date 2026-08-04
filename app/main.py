@@ -5,6 +5,7 @@ import logging
 import sklearn
 from pathlib import Path
 from fastapi import FastAPI, Response, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated, List
 from datetime import datetime, timezone
@@ -84,6 +85,11 @@ class BatchRequest(BaseModel):
 class BatchPredictResponse(BaseModel):
     results: List[BatchResultItem]
     model_version: str
+
+
+@app.get("/")
+async def redirect_to_api():
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/health", tags=["System"])
