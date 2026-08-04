@@ -3,6 +3,9 @@ import subprocess
 import sys
 import numpy as np
 import pandas as pd
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_training_is_deterministic(tmp_path):
@@ -10,22 +13,22 @@ def test_training_is_deterministic(tmp_path):
         subprocess.run(
             [
                 sys.executable,
-                "scripts/trainer.py",
+                str(ROOT / "scripts/trainer.py"),
                 "--data",
-                "data/example_training_data.csv",
+                str(ROOT / "data/example_training_data.csv"),
                 "--X",
                 "product_name",
                 "--y",
                 "cat_id",
                 "--map",
-                "data/example_cat_map.csv",
+                str(ROOT / "data/example_cat_map.csv"),
                 "--output",
                 str(tmp_path / f"m{i}.joblib"),
             ],
             check=True,
         )
     a, b = (joblib.load(tmp_path / f"m{i}.joblib") for i in (1, 2))
-    df = pd.read_csv("data/example_training_data.csv")
+    df = pd.read_csv(ROOT / "data/example_training_data.csv")
     probe = df["product_name"].tolist()
 
     assert a["meta"]["model_info"] == b["meta"]["model_info"]
