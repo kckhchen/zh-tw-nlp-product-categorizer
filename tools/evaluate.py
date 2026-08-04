@@ -164,6 +164,7 @@ def _export_result(model_path, test_path, out_path, r: EvalResult):
         ),
         encoding="utf-8",
     )
+    print(f"\nReport exported to {out_path}")
 
 
 def evaluate(test_path, model_path, threshold, feature_col, label_col, out_path):
