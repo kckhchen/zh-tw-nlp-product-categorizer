@@ -12,3 +12,5 @@ data/*.csv
 **/__pycache__/
 
 .pytest*/
+
+*.sh
