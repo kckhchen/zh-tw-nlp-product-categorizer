@@ -17,8 +17,15 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
 
-      - name: Train example from scratch
+      - name: Train Example Model
         run: python3 scripts/trainer.py --use-example -v "ci-${{ github.sha }}"
+
+      - name: Train (custom mode, no map)
+        run: |
+          python3 scripts/trainer.py \
+            --data data/example_training_data.csv \
+            --X product_name --y cat_id \
+            --output /tmp/custom.joblib
 
       - name: Core tests
         run: pytest tests/ --use-example -q -m "not model_quality"
