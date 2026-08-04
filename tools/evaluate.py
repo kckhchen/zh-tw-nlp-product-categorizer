@@ -27,7 +27,7 @@ def _check_golden_set(df, feature_col, label_col):
 
 
 def _read_golden_set(file_path, feature_col, label_col):
-    df = pd.read_csv(file_path)
+    df = pd.read_csv(file_path, dtype=str)
     _check_golden_set(df, feature_col, label_col)
     features = df[feature_col].to_list()
     labels = df[label_col].to_list()
@@ -65,27 +65,37 @@ def evaluate(test_path, model_path, threshold, feature_col, label_col):
     from app.main import app
 
     client = TestClient(app)
-    hits_1 = 0
-    hits_3 = 0
     features, labels = _read_golden_set(test_path, feature_col, label_col)
 
-    total = len(features)
-    failed_cases = []
-
     results = _predict_all(client, features, BATCH_SIZE)
-
     predicted_ids = [[p["id"] for p in result["predictions"]] for result in results]
     id_to_name = {
         p["id"]: p["category"] for result in results for p in result["predictions"]
     }
 
+    hits_1 = hits_3 = 0
     seen, missed = Counter(), Counter()
-    for label, top3 in zip(labels, predicted_ids):
-        seen[label] += 1
-        if label not in top3:
-            missed[label] += 1
+    failed_cases = []
 
-    overlap = set(map(str, labels)) & {
+    for query, label, top3 in zip(features, labels, predicted_ids):
+        seen[label] += 1
+
+        if label == top3[0]:
+            hits_1 += 1
+
+        if label in top3:
+            hits_3 += 1
+        else:
+            missed[label] += 1
+            failed_cases.append(
+                {
+                    "query": query,
+                    "expected_id": label,
+                    "actual_top3_ids": top3,
+                }
+            )
+
+    overlap = set(labels) & {
         p for r in results for p in [x["id"] for x in r["predictions"]]
     }
     if not overlap:
@@ -94,27 +104,14 @@ def evaluate(test_path, model_path, threshold, feature_col, label_col):
         )
 
     worst = sorted(missed.items(), key=lambda kv: kv[1] / seen[kv[0]], reverse=True)[:5]
-    print("\nWorst categories (top-3 miss rate):")
-    for cid, n_miss in worst:
-        print(
-            f"  {cid} {id_to_name.get(cid, '?'):16s} {n_miss/seen[cid]:.2f}  ({n_miss}/{seen[cid]} missed)"
-        )
-
-    for idx, label in enumerate(labels):
-        label = str(label)
-        if label == predicted_ids[idx][0]:
-            hits_1 += 1
-        if label in predicted_ids[idx]:
-            hits_3 += 1
-        else:
-            failed_cases.append(
-                {
-                    "query": features[idx],
-                    "expected_id": label,
-                    "actual_top3_ids": predicted_ids[idx],
-                }
+    if len(worst) != 0:
+        print("\nWorst categories (top-3 miss rate):")
+        for cid, n_miss in worst:
+            print(
+                f"  {cid} {id_to_name.get(cid, '?'):16s} {n_miss/seen[cid]:.2f}  ({n_miss}/{seen[cid]} missed)"
             )
 
+    total = sum(seen.values())
     _print_report(model_path, test_path, total, hits_1, hits_3, threshold)
 
 
