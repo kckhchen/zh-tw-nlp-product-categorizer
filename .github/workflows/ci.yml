@@ -28,8 +28,4 @@ jobs:
             --output /tmp/custom.joblib
 
       - name: Core tests
-        run: pytest tests/ --use-example -q -m "not model_quality"
-
-      - name: Model quality
-        run: pytest tests/ --use-example -q -m model_quality
-        continue-on-error: true
+        run: pytest
