@@ -87,11 +87,11 @@ def _resolve_args(args):
         feature = args.X
         label = args.y
 
-    data_path, map_path, destination = (
+    data_path, destination = (
         Path(data_path),
-        Path(map_path),
         Path(destination),
     )
+    map_path = Path(map_path) if map_path else None
 
     _check_paths(data_path, map_path, destination)
     min_samples, min_samples_source = _resolve_min_samples(
