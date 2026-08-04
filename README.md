@@ -162,9 +162,9 @@ curl -X 'POST' \
 
 Other API services include `/api/v1/predict/batch` for batch prediction, `/api/v1/model/info` for information about the model and training data, and `/health` and `/health/ready` for API health check. For more information, visit `/docs` for the interactive interface.
 
-## Evaluation
+## Model Evaluation
 
-The evaluation script `tools/evaluate.py` allows the user to test the model against a golden (held-out) test set. It delivers an evaluation report for the user's reference.
+The evaluation script `tools/evaluate.py` allows the user to test the model against a golden (held-out) test set. It delivers an evaluation report and (optionally) exports a `.json` file for the user's reference.
 
 Simply use the following command:
 ```bash
@@ -174,15 +174,27 @@ python3 tools/evaluate.py \
   --model "path/to/model.joblib" \
   --X "feature_col_name" \
   --y "label_col_name" \
-  --threshold 0.85
+  --threshold 0.85 \
+  --out "path/to/report.json"
 
 # test the example model
 # (need to have the example model first)
 python3 tools/evaluate.py
 ```
 
+The evaluation script implements `sys.exit(1)` when the test fails (`hit_rate < threshold`) so that it can be integrated into a CI pipeline.
 
-## Testing
+Available flags:
+| flag | description | default |
+| -------- | -------- | -------- |
+| `--test` | Path to the golden test set (`.csv`) | `tests/example_golden_test_set.csv` |
+| `--model` | Path to the model for test (`.joblib`) | `data/example_categorizer.joblib` |
+| `--X` | The feature column | `product_name` |
+| `--y` | The label column | `cat_id` |
+| `--threshold` | Threshold under which the test fails | `0.85` |
+| `--out` | Path to exported `.json` report. If `None` no report is exported | `None` |
+
+## Code Testing
 This project implements a test suite with `pytest`. The tests ensure the API works properly and the example model training pipeline functions correctly. To run the test suite, first install the packages for development and run the test command:
 ```bash
 pip install -r requirements-dev.txt
