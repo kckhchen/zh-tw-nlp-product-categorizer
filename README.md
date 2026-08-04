@@ -1,46 +1,10 @@
 # Mandarin (zh-TW) E-commerce NLP Classifier
 
-This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
+This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB/LR for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
 
-這是一個基於 TF-IDF 以及 SVM 架構的 NLP 機器學習專案，透過辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
+這是一個基於 TF-IDF 以及 SVM/MNB/LR 架構的 NLP 機器學習專案，透過辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
 
 ---
-
-## Project Structure
-
-```text
-.
-├── app
-│   └── main.py                         # FastAPI app
-├── data
-│   ├── example_cat_map.csv             # example category map
-│   └── example_training_data.csv       # example training dataset
-├── models                              # model storage
-│   └── .gitkeep                        # models are build artifacts, not tracked
-├── scripts
-│   ├── helpers
-│   │   ├── __init__.py
-│   │   ├── config.py
-│   │   ├── data.py
-│   │   └── io.py
-│   └── trainer.py                       # main training logic
-├── tests
-│   ├── conftest.py
-│   ├── example_golden_test_set.csv      # example golden test set
-│   ├── test_golden.py                   # golden set test
-│   └── test_smoke.py                    # smoke test
-├── .github/workflows/ci.yml
-├── docker-compose.yml
-├── Dockerfile
-├── .dockerignore
-├── .gitignore
-├── LICENSE
-├── pytest.ini
-├── README.md
-├── .env.example
-├── requirements.txt
-└── requirements-dev.txt
-```
 
 ## Project Demo
 
@@ -116,7 +80,7 @@ Here are all the available flags for the training script:
 (*3) Auto-derived as `ceil(max(cv, cv_cal) / (1 - test_size))` to guarantee `StratifiedKFold` can split every class. Categories below this threshold are dropped — check the `dropped_classes` field in the report JSON.
 
 ### 3. Run API Server
-You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs`, where you can see all the API endpoints available.
+You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs` (or any port of your choice), where you can see all the API endpoints available.
 
 **Option A: Local Environment**
 ```bash
@@ -139,6 +103,7 @@ Three environmental variables are available:
 | `MODEL_DIR` | Path to the model directory on the machine. | falls back to `./models` |
 | `MODEL_PATH` | Path to the predicting model (inside Docker). | falls back to the baked-in example model |
 | `USE_EXAMPLE_MODEL` | If `True`, overwrites `MODEL_PATH` and use the baked-in example model. | `False` |
+| `PORT` | Custom port for the API server. | falls back to `8000` |
 
 Then, ensure Docker is installed and running, then start the service in the background:
 
@@ -197,26 +162,32 @@ curl -X 'POST' \
 
 Other API services include `/api/v1/predict/batch` for batch prediction, `/api/v1/model/info` for information about the model and training data, and `/health` and `/health/ready` for API health check. For more information, visit `/docs` for the interactive interface.
 
-## Testing
-To ensure the model's reliability before deployment, this project implements a Golden Set Testing and a Smoke Testing mechanism using `pytest`. The golden set test evaluates whether the API can correctly return the expected category within its Top-3 predictions. The smoke test evaluates whether the API responses correctly and whether the IDs align.
+## Evaluation
 
-You can run the test suite using the default golden set data or provide your own `.csv` test set for your model. First, install the requirements for testing:
+The evaluation script `tools/evaluate.py` allows the user to test the model against a golden (held-out) test set. It delivers an evaluation report for the user's reference.
 
+Simply use the following command:
 ```bash
-pip install -r requirements-dev.txt
+# test your own model
+python3 tools/evaluate.py \
+  --test "path/to/test_set.csv" \
+  --model "path/to/model.joblib" \
+  --X "feature_col_name" \
+  --y "label_col_name" \
+  --threshold 0.85
+
+# test the example model
+# (need to have the example model first)
+python3 tools/evaluate.py
 ```
 
-Then run either of the following commands:
-```bash
-# Run with your custom model, test set and threshold. --map is optional.
-pytest --test "path/to/golden_set.csv" \
-  --map "path/to/cat_map.csv" \
-  --model-path "path/to/model.joblib" \
-  --threshold 0.85 -v -s
 
-# Run with an example golden test set
-# (need to have the example model inside models/ first)
-pytest --use-example -v -s
+## Testing
+This project implements a test suite with `pytest`. The tests ensure the API works properly and the example model training pipeline functions correctly. To run the test suite, first install the packages for development and run the test command:
+```bash
+pip install -r requirements-dev.txt
+
+pytest
 ```
 
 ## Pipeline Structure
@@ -227,9 +198,9 @@ The pipeline utilizes the TF-IDF model to extract text features. Since Tradition
 
 The TF-IDF model used in this project involves a `FeatureUnion` of two separate vectorizers. The `char`/`char_wb` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics, targating brand names and product model names.
 
-### Classifier: Calibrated `LinearSVC`/`MNB`
+### Classifier: Calibrated `LinearSVC`/`MNB`/`LR`
 
-This project trains the model with `Multinomial Naive Bayes (MNB)` / Calibrated `LinearSVC`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models and parameter combinations from `GridSearchCV` in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
+This project trains the model with `Multinomial Naive Bayes (MNB)`, Calibrated `LinearSVC`, and `LogisticRegression (LR)`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models and parameter combinations from `GridSearchCV` in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
 
 The winning `LinearSVC` configuration is wrapped in `CalibratedClassifierCV` to output predictions with probabilities before the final comparison, so the score used for model selection reflects the calibrated model that will actually be shipped, not the uncalibrated one.
 
@@ -241,6 +212,7 @@ The winning `LinearSVC` configuration is wrapped in `CalibratedClassifierCV` to 
 | **MNB** | `alpha` | `[0.1, 0.5, 1.0]` |
 | **MNB** | `fit_prior` | `[True, False]` |
 | **LinearSVC** | `C` | `[0.1, 1.0, 10.0]` |
+| **LogisticRegression** | `C` | `[0.1, 1.0, 10.0]` |
 | **TF-IDF (char)** | `ngram_range` | `[(1, 3), (2, 4)]` |
 | **TF-IDF (char)** | `min_df` | `[1, 3]` |
 | **TF-IDF (char)** | `analyzer` | `["char", "char_wb"]` |
@@ -257,6 +229,9 @@ The API returns raw probabilities without applying any confidence threshold. Out
 
 ### Performance on Internal Dataset
 Although the interal training data is kept private, the pipeline was benchmarked on our real-world internal dataset (a noisy Taiwanese e-commerce marketplace dataset) of ~24,000 records across 84 categories. The final model (Calibrated `LinearSVC`) achieved a Macro F1-score of ~0.72, demonstrating its robustness in handling imbalanced, mixed-language e-commerce text data. 
+
+### Ensemble Choice on `CalibratedClassifierCV`
+`CalibratedClassifierCV` is configured with `ensemble=False`. Benchmarked against `ensemble=True` on the internal dataset, the single-model variant scored slightly higher on macro F1 and produced better-calibrated probabilities (lower log loss and Brier score), while being ~4× smaller and ~8× faster at inference.
 
 ### Example Dataset
 The example dataset is synthetic (LLM-generated) and released under the same MIT license. The internal benchmark dataset is proprietary and not included.
