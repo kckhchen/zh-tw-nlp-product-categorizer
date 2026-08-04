@@ -191,7 +191,7 @@ Available flags:
 | `--model` | Path to the model for test (`.joblib`) | `data/example_categorizer.joblib` |
 | `--X` | The feature column | `product_name` |
 | `--y` | The label column | `cat_id` |
-| `--threshold` | Threshold under which the test fails | `0.85` |
+| `--threshold` | Threshold for Top-3 hit rate | `0.85` |
 | `--out` | Path to exported `.json` report. If `None` no report is exported | `None` |
 
 ## Code Testing
