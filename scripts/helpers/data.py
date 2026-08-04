@@ -53,3 +53,23 @@ def file_sha256(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             hash.update(chunk)
     return hash.hexdigest()
+
+
+def validate_dataframe(df, feature_col, label_col):
+    missing = [c for c in (feature_col, label_col) if c not in df.columns]
+    if missing:
+        raise ValueError(
+            f"Column doesn't exist: {missing}. Available cols: {list(df.columns)}"
+        )
+
+    n_null = df[feature_col].isna().sum()
+    n_blank = (df[feature_col].astype(str).str.strip() == "").sum()
+    if n_null or n_blank:
+        raise ValueError(
+            f"{feature_col} contains {n_null} NaN values, {n_blank} values. Abort."
+        )
+
+    if df[label_col].nunique() < 2:
+        raise ValueError(
+            f"Only {df[label_col].nunique()} categories exist. Cannot train model."
+        )

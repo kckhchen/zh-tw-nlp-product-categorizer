@@ -20,6 +20,7 @@ from helpers.data import (
     drop_small_categories,
     count_features,
     file_sha256,
+    validate_dataframe,
 )
 from helpers.io import build_meta, save_model
 
@@ -159,6 +160,8 @@ def train_model(
     feature_col = config["feature_col"]
     label_col = config["label_col"]
     mapping = load_category_map(map_path)
+
+    validate_dataframe(df_raw, feature_col, label_col)
 
     df, dropped = drop_small_categories(df_raw, label_col, min_samples)
     X = df[feature_col]
