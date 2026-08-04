@@ -202,9 +202,9 @@ def train_model(
     # train eval model for score reporting
     eval_model = _fit(clone(est), kind, X_train, y_train)
     report = _create_classification_report(eval_model, X_test, y_test, mapping=mapping)
-    pd.set_option("display.unicode.east_asian_width", True)
-    df_report = pd.DataFrame(report).T.round(4)
-    logger.info("Classification Report: \n\n" + df_report.to_string() + "\n")
+    with pd.option_context("display.unicode.east_asian_width", True):
+        df_report = pd.DataFrame(report).T.round(4)
+        logger.info("Classification Report: \n\n" + df_report.to_string() + "\n")
 
     # train final model with all data
     logger.info("Fitting final model...")
@@ -232,7 +232,7 @@ def train_model(
         config=config,
         model_info={
             "kind": kind,
-            "model_params": str(params),
+            "model_params": params,
         },
         data={
             "source": data_path.name,
