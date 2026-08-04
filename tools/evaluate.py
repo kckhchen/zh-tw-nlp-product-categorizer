@@ -23,6 +23,7 @@ def _print_report(model_path, total, hits_1, hits_3, threshold):
     print(f"Top-1 hit rate: {hits_1 / total:.3f}")
     print(f"Top-3 hit rate: {hits_3 / total:.3f}")
     print(f"Threshold: {threshold}")
+    print(f"Pass ? {hits_3 / total > threshold}")
 
 
 def test_top3_hit_rate(test_path, model_path, threshold, feature_col, label_col):
