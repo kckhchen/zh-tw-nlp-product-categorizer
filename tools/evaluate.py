@@ -79,7 +79,7 @@ def _validate_results(features, labels, results):
         )
 
 
-def _calculate_hits(features, labels, threshold, results):
+def _calculate_hits(features, labels, threshold, results, id_to_name):
     predicted_ids = [[p["id"] for p in result["predictions"]] for result in results]
     hits_1 = hits_3 = 0
     seen, missed = Counter(), Counter()
@@ -99,6 +99,8 @@ def _calculate_hits(features, labels, threshold, results):
                     "query": query,
                     "expected_id": label,
                     "actual_top3_ids": top3,
+                    "expected_category": id_to_name[label],
+                    "actual_top3_categories": [id_to_name.get(id, "?") for id in top3],
                 }
             )
 
@@ -115,8 +117,7 @@ def _calculate_hits(features, labels, threshold, results):
     )
 
 
-def _print_report(model_path, test_path, results, r: EvalResult) -> None:
-    id_to_name = {p["id"]: p["category"] for res in results for p in res["predictions"]}
+def _print_report(model_path, test_path, id_to_name, r: EvalResult) -> None:
     print()
     print(f"Model      : {model_path.resolve()}")
     print(
@@ -144,7 +145,7 @@ def _print_report(model_path, test_path, results, r: EvalResult) -> None:
     print("PASS" if r.passed else "FAIL")
 
 
-def _export_result(model_path, test_path, out_path, r: EvalResult):
+def _export_result(model_path, test_path, out_path, id_to_name, r: EvalResult):
     out_path.write_text(
         json.dumps(
             {
@@ -155,7 +156,13 @@ def _export_result(model_path, test_path, out_path, r: EvalResult):
                 "top3": r.top3,
                 "passed": r.passed,
                 "per_category": {
-                    c: {"seen": r.seen[c], "missed": r.missed[c]} for c in r.seen
+                    c: {
+                        "name": id_to_name.get(c, "?"),
+                        "seen": r.seen[c],
+                        "missed": r.missed[c],
+                        "miss_rate": f"{r.missed[c] / r.seen[c]:.1%}",
+                    }
+                    for c in r.seen
                 },
                 "failed_cases": r.failed_cases,
             },
@@ -179,11 +186,12 @@ def evaluate(test_path, model_path, threshold, feature_col, label_col, out_path)
     results = _predict_all(client, features, BATCH_SIZE)
     _validate_results(features, labels, results)
 
-    eval_result = _calculate_hits(features, labels, threshold, results)
-    _print_report(model_path, test_path, results, eval_result)
+    id_to_name = {p["id"]: p["category"] for res in results for p in res["predictions"]}
+    eval_result = _calculate_hits(features, labels, threshold, results, id_to_name)
+    _print_report(model_path, test_path, id_to_name, eval_result)
 
     if out_path:
-        _export_result(model_path, test_path, out_path, eval_result)
+        _export_result(model_path, test_path, out_path, id_to_name, eval_result)
 
     sys.exit(0 if eval_result.passed else 1)
 
