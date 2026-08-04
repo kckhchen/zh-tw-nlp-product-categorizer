@@ -237,7 +237,7 @@ def train_model(data_path, map_path, destination, version, config):
         config=config,
         model_info={
             "kind": kind,
-            "model_params": params,
+            "model_params": str(params),
         },
         data={
             "source": os.path.basename(data_path),
