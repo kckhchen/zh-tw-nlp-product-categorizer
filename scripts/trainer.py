@@ -171,6 +171,16 @@ def train_model(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
 
+    logger.info(
+        "Data Details: {n_raw_data: %d, n_total: %d, n_train: %d, n_test: %d, n_classes: %d, n_dropped: %d}",
+        len(df_raw),
+        len(X),
+        len(X_train),
+        len(X_test),
+        int(y.nunique()),
+        dropped,
+    )
+
     logger.info("Start training MNB/SVC models...")
 
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
