@@ -1,8 +1,8 @@
 # Mandarin (zh-TW) E-commerce NLP Classifier
 
-This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB/LR for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
+This is an end-to-end NLP machine learning project. It trains a highly efficient text classification model using TF-IDF and SVM/MNB for **Mandarin (Traditional)** e-commerce product data. The project also includes a RESTful API service built with FastAPI for easy integration.
 
-這是一個基於 TF-IDF 以及 SVM/MNB/LR 架構的 NLP 機器學習專案，透過辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
+這是一個基於 TF-IDF 以及 SVM/MNB 架構的 NLP 機器學習專案，透過辨識使用者輸入的商品名稱自動對商品進行歸類。此專案亦有封裝成基於 FastAPI 製作的 API 介面供其他服務取用。
 
 ---
 
@@ -198,9 +198,9 @@ The pipeline utilizes the TF-IDF model to extract text features. Since Tradition
 
 The TF-IDF model used in this project involves a `FeatureUnion` of two separate vectorizers. The `char`/`char_wb` vectorizer aims to capture Chinese words and characters with tunable parameters `ngram_range` and `min_df`. The `word` vectorizer (with `token_pattern=r"[A-Za-z0-9]+"`) serves as feature extractor for English words and numerics, targating brand names and product model names.
 
-### Classifier: Calibrated `LinearSVC`/`MNB`/`LR`
+### Classifier: Calibrated `LinearSVC`/`MNB`
 
-This project trains the model with `Multinomial Naive Bayes (MNB)`, Calibrated `LinearSVC`, and `LogisticRegression (LR)`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models and parameter combinations from `GridSearchCV` in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
+This project trains the model with `Multinomial Naive Bayes (MNB)` / Calibrated `LinearSVC`. `MNB` serves as the baseline model and is trained with balanced sample weights to mimic the `class_weight="balanced"` parameter in `LinearSVC`. Winning models and parameter combinations from `GridSearchCV` in each group are later compared again to determine the final model. The metric for comparison used here is `f1_macro` to address the potential class imbalance problem.
 
 The winning `LinearSVC` configuration is wrapped in `CalibratedClassifierCV` to output predictions with probabilities before the final comparison, so the score used for model selection reflects the calibrated model that will actually be shipped, not the uncalibrated one.
 
@@ -212,7 +212,6 @@ The winning `LinearSVC` configuration is wrapped in `CalibratedClassifierCV` to 
 | **MNB** | `alpha` | `[0.1, 0.5, 1.0]` |
 | **MNB** | `fit_prior` | `[True, False]` |
 | **LinearSVC** | `C` | `[0.1, 1.0, 10.0]` |
-| **LogisticRegression** | `C` | `[0.1, 1.0, 10.0]` |
 | **TF-IDF (char)** | `ngram_range` | `[(1, 3), (2, 4)]` |
 | **TF-IDF (char)** | `min_df` | `[1, 3]` |
 | **TF-IDF (char)** | `analyzer` | `["char", "char_wb"]` |
@@ -232,6 +231,9 @@ Although the interal training data is kept private, the pipeline was benchmarked
 
 ### Ensemble Choice on `CalibratedClassifierCV`
 `CalibratedClassifierCV` is configured with `ensemble=False`. Benchmarked against `ensemble=True` on the internal dataset, the single-model variant scored slightly higher on macro F1 and produced better-calibrated probabilities (lower log loss and Brier score), while being ~4× smaller and ~8× faster at inference.
+
+### Logistic Regression
+`LogisticRegression` was evaluated as a third candidate (it outputs probabilities natively, avoiding the calibration step) but was dropped: on the internal dataset it did not outperform the calibrated `LinearSVC` while being substantially slower to train. The `lbfgs` solver was also ruled out — L-BFGS stores `2m × n_features × n_classes` history vectors, which reaches ~2.5 GB per fit at this feature count and does not parallelize across grid search workers.
 
 ### Example Dataset
 The example dataset is synthetic (LLM-generated) and released under the same MIT license. The internal benchmark dataset is proprietary and not included.
