@@ -20,8 +20,22 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Product Classification API")
 
+
+def _env_int(name: str, default: int, lo: int, hi: int) -> int:
+    raw = os.getenv(name, str(default))
+    try:
+        val = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, got {raw!r}")
+    if not lo <= val <= hi:
+        raise ValueError(f"{name} must be between {lo} and {hi}, got {val}")
+    return val
+
+
 custom_model_path = os.getenv("MODEL_PATH")
 use_example = os.getenv("USE_EXAMPLE_MODEL", "false").lower() == "true"
+MAX_STR_LEN = _env_int("MAX_STR_LEN", 300, 1, 10_000)
+MAX_BATCH_SIZE = _env_int("MAX_BATCH_SIZE", 100, 1, 10_000)
 
 if custom_model_path and not use_example:
     model_path = Path(custom_model_path)
@@ -53,7 +67,7 @@ model_meta = model_package["meta"]
 classes = pipeline.classes_
 
 ProductName = Annotated[
-    str, StringConstraints(min_length=1, max_length=300, strip_whitespace=True)
+    str, StringConstraints(min_length=1, max_length=MAX_STR_LEN, strip_whitespace=True)
 ]
 
 
@@ -79,7 +93,9 @@ class BatchResultItem(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    product_names: Annotated[List[ProductName], Field(min_length=1, max_length=100)]
+    product_names: Annotated[
+        List[ProductName], Field(min_length=1, max_length=MAX_BATCH_SIZE)
+    ]
 
 
 class BatchPredictResponse(BaseModel):

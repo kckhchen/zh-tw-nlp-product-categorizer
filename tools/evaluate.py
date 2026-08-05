@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from collections import Counter
 from dataclasses import dataclass
 
-BATCH_SIZE = 100
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -54,7 +53,7 @@ def _read_golden_set(file_path, feature_col, label_col):
     return features, labels
 
 
-def _predict_all(client, features, batch_size=BATCH_SIZE):
+def _predict_all(client, features, batch_size):
     out = []
     for i in range(0, len(features), batch_size):
         chunk = features[i : i + batch_size]
@@ -177,13 +176,13 @@ def _export_result(model_path, test_path, out_path, id_to_name, r: EvalResult):
 def evaluate(test_path, model_path, threshold, feature_col, label_col, out_path):
     os.environ["MODEL_PATH"] = str(model_path)
     os.environ.pop("USE_EXAMPLE_MODEL", None)
-    from app.main import app
+    from app.main import app, MAX_BATCH_SIZE
 
     logging.getLogger("httpx2").setLevel(logging.WARNING)
 
     client = TestClient(app)
     features, labels = _read_golden_set(test_path, feature_col, label_col)
-    results = _predict_all(client, features, BATCH_SIZE)
+    results = _predict_all(client, features, MAX_BATCH_SIZE)
     _validate_results(features, labels, results)
 
     id_to_name = {p["id"]: p["category"] for res in results for p in res["predictions"]}
