@@ -27,5 +27,14 @@ jobs:
             --X product_name --y cat_id \
             --output /tmp/custom.joblib
 
+      - name: Docker build & smoke
+        run: |
+          docker build -t app:ci .
+          docker run -d --name api -p 8000:8000 app:ci
+          for i in {1..15}; do curl -sf localhost:8000/health/ready && break || sleep 2; done
+          curl -sf -X POST localhost:8000/api/v1/predict \
+            -H 'Content-Type: application/json' -d '{"product_name":"羅技滑鼠"}' | grep -q '"id"'
+          docker rm -f api
+
       - name: Core tests
         run: pytest
