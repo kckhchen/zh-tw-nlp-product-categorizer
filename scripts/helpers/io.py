@@ -1,10 +1,10 @@
-import platform
-import sklearn
-import joblib
 import json
 import logging
+import platform
 from datetime import datetime, timezone
-from pathlib import Path
+
+import joblib
+import sklearn
 
 logger = logging.getLogger(__name__)
 

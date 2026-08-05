@@ -1,13 +1,14 @@
-import sys
-import os
 import argparse
-import logging
 import json
-import pandas as pd
-from pathlib import Path
-from fastapi.testclient import TestClient
+import logging
+import os
+import sys
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -176,7 +177,7 @@ def _export_result(model_path, test_path, out_path, id_to_name, r: EvalResult):
 def evaluate(test_path, model_path, threshold, feature_col, label_col, out_path):
     os.environ["MODEL_PATH"] = str(model_path)
     os.environ.pop("USE_EXAMPLE_MODEL", None)
-    from app.main import app, MAX_BATCH_SIZE
+    from app.main import MAX_BATCH_SIZE, app
 
     logging.getLogger("httpx2").setLevel(logging.WARNING)
 

@@ -1,28 +1,32 @@
-import pandas as pd
 import json
 import logging
 from pathlib import Path
-from joblib import effective_n_jobs
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import classification_report, f1_score
-from sklearn.model_selection import train_test_split, cross_val_score, ParameterGrid
-from sklearn.pipeline import Pipeline, FeatureUnion
-from sklearn.svm import LinearSVC
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.model_selection import GridSearchCV
-from sklearn.utils.class_weight import compute_sample_weight
-from sklearn.base import clone
 
+import pandas as pd
 from helpers.config import get_resolved_args
 from helpers.data import (
-    load_category_map,
-    drop_small_categories,
     count_features,
+    drop_small_categories,
     file_sha256,
+    load_category_map,
     validate_dataframe,
 )
 from helpers.io import build_meta, save_model
+from joblib import effective_n_jobs
+from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics import classification_report, f1_score
+from sklearn.model_selection import (
+    GridSearchCV,
+    ParameterGrid,
+    cross_val_score,
+    train_test_split,
+)
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.svm import LinearSVC
+from sklearn.utils.class_weight import compute_sample_weight
 
 logging.basicConfig(
     level=logging.INFO, format="[%(asctime)s - %(levelname)s]  %(message)s"

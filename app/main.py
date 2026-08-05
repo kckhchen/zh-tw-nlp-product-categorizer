@@ -1,14 +1,15 @@
+import logging
 import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated
+
 import joblib
 import numpy as np
-import logging
 import sklearn
-from pathlib import Path
 from fastapi import FastAPI, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, StringConstraints
-from typing import Annotated, List
-from datetime import datetime, timezone
 
 MODEL_LOADED_AT = datetime.now(timezone.utc).isoformat()
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -83,23 +84,23 @@ class PredictionItem(BaseModel):
 
 class PredictResponse(BaseModel):
     product_name: str
-    predictions: List[PredictionItem]
+    predictions: list[PredictionItem]
     model_version: str
 
 
 class BatchResultItem(BaseModel):
     product_name: str
-    predictions: List[PredictionItem]
+    predictions: list[PredictionItem]
 
 
 class BatchRequest(BaseModel):
     product_names: Annotated[
-        List[ProductName], Field(min_length=1, max_length=MAX_BATCH_SIZE)
+        list[ProductName], Field(min_length=1, max_length=MAX_BATCH_SIZE)
     ]
 
 
 class BatchPredictResponse(BaseModel):
-    results: List[BatchResultItem]
+    results: list[BatchResultItem]
     model_version: str
 
 

@@ -1,7 +1,7 @@
-import os
-import math
-import logging
 import argparse
+import logging
+import math
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]

@@ -1,6 +1,7 @@
-import pandas as pd
-import logging
 import hashlib
+import logging
+
+import pandas as pd
 from sklearn.pipeline import Pipeline
 
 logger = logging.getLogger(__name__)
