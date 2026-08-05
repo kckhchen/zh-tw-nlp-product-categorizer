@@ -77,7 +77,7 @@ Here are all the available flags for the training script:
 
 (*2) If `--use-example` is present, `--data`, `--X`, `--y`, `--output`, and `--map` are automatically set to the example value and **are not required anymore**. You can still tweak other arguments to change the behavior of the trainer.
 
-(*3) Auto-derived as `ceil(max(cv, cv_cal) / (1 - test_size))` to guarantee `StratifiedKFold` can split every class. Categories below this threshold are dropped — check the `dropped_classes` field in the report JSON.
+(*3) Auto-derived as `ceil(max(cv, cv_cal) / (1 - test_size))` to guarantee `StratifiedKFold` can split every class. Categories below this threshold are dropped — check the `n_dropped` field in the report JSON.
 
 ### 3. Run API Server
 You can run the API server using either a local Python environment or Docker. Once started, the interactive API documentation will be available at `http://localhost:8000/docs` (or any port of your choice), where you can see all the API endpoints available.
@@ -104,6 +104,8 @@ Three environmental variables are available:
 | `MODEL_PATH` | Path to the predicting model (inside Docker). | falls back to the baked-in example model |
 | `USE_EXAMPLE_MODEL` | If `True`, overwrites `MODEL_PATH` and use the baked-in example model. | `False` |
 | `PORT` | Custom port for the API server. | falls back to `8000` |
+| `MAX_STR_LEN` | Max string length allowed for a single product name | `300` |
+| `MAX_BATCH_SIZE` | Max batch size allowed for batch predictions | `100` |
 
 Then, ensure Docker is installed and running, then start the service in the background:
 
@@ -188,7 +190,7 @@ Available flags:
 | flag | description | default |
 | -------- | -------- | -------- |
 | `--test` | Path to the golden test set (`.csv`) | `data/example_test_set.csv` |
-| `--model` | Path to the model for test (`.joblib`) | `data/example_categorizer.joblib` |
+| `--model` | Path to the model for test (`.joblib`) | `models/example_categorizer.joblib` |
 | `--X` | The feature column | `product_name` |
 | `--y` | The label column | `cat_id` |
 | `--threshold` | Threshold for Top-3 hit rate | `0.85` |
