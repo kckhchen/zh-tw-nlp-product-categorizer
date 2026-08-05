@@ -122,8 +122,8 @@ def readiness(response: Response):
         probs = pipeline.predict_proba(["羅技滑鼠"])[0]
         checks["inference"] = {"ok": True, "n_classes": len(probs)}
     except Exception as e:
-        checks["inference"] = {"ok": False, "error": type(e).__name__}
-
+        logger.exception("readiness inference check failed")
+        checks["inference"] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     trained_with = model_meta.get("config", {}).get("sklearn_version")
     checks["sklearn"] = {
         "ok": trained_with == sklearn.__version__,
