@@ -171,16 +171,16 @@ def train_model(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
 
-    logger.info(
-        "Data Details: {n_raw_data: %d, n_total: %d, n_train: %d, n_test: %d, n_classes: %d, n_dropped: %d}",
-        len(df_raw),
-        len(X),
-        len(X_train),
-        len(X_test),
-        int(y.nunique()),
-        dropped,
-    )
+    data_facts = {
+        "n_raw_data": len(df_raw),
+        "n_total": len(X),
+        "n_train": len(X_train),
+        "n_test": len(X_test),
+        "n_classes": int(y.nunique()),
+        "n_dropped": dropped,
+    }
 
+    logger.info("Data details: %s", json.dumps(data_facts, ensure_ascii=False))
     logger.info("Start training MNB/SVC models...")
 
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
@@ -258,7 +258,7 @@ def train_model(
             "n_train_final": len(X),
             "n_test": len(X_test),
             "n_classes": int(y.nunique()),
-            "dropped_classes": dropped,
+            "n_dropped": dropped,
             "n_features": n_features,
             "feature_breakdown": feature_breakdown,
         },
