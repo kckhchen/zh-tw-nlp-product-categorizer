@@ -1,9 +1,11 @@
+!scripts/
 scripts/*
 !scripts/trainer.py
 !scripts/helpers/
 
 models/*
 
+!data/
 data/*
 !data/example_*.csv
 
